@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user_id INTEGER, cre
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS reservations(id INTEGER PRIMARY KEY, date TEXT, time TEXT, tables TEXT, covers INTEGER, name TEXT, phone TEXT, notes TEXT, arrived INTEGER DEFAULT 0, created_by TEXT, created INTEGER);
 CREATE INDEX IF NOT EXISTS idx_res_date ON reservations(date);
+CREATE TABLE IF NOT EXISTS layout_versions(id INTEGER PRIMARY KEY, layout TEXT, created INTEGER, by TEXT);
 CREATE TABLE IF NOT EXISTS contacts(id INTEGER PRIMARY KEY, name TEXT, phone TEXT, count INTEGER DEFAULT 1, last INTEGER, UNIQUE(name, phone));
 `);
 
@@ -33,28 +34,19 @@ const setSet = (k, v) => db.prepare('INSERT INTO settings(key,value) VALUES(?,?)
 
 function defaultLayout() {
   let id = 1;
-  const t = (n, x, y, w = 2, h = 2) => ({ id: id++, type: 'table', number: String(n), x, y, w, h });
+  const t = (n, x, y) => ({ id: id++, type: 'table', number: String(n), x, y, w: 2, h: 2, seats: 4 });
+  const cols = [2, 6, 10, 14, 18, 22];
   const bistrot = [
-    { id: id++, type: 'billard', number: 'Billard', x: 11, y: 7, w: 4, h: 3 },
-    t(1, 1, 1), t(2, 4, 1), t(3, 7, 1), t(4, 10, 1), t(5, 13, 1), t(6, 16, 1),
-    t(7, 1, 5), t(8, 1, 9), t(9, 16, 5), t(10, 16, 9),
-    t(11, 4, 11), t(12, 7, 11), t(13, 10, 11), t(14, 13, 11),
+    { id: id++, type: 'billard', number: 'Billard', x: 11, y: 8, w: 4, h: 2 },
+    ...cols.map((x, i) => t(1 + i, x, 2)),
+    t(7, 22, 6), t(8, 22, 10),
+    ...[...cols].reverse().map((x, i) => t(9 + i, x, 14)),
+    t(15, 2, 10), t(16, 2, 6),
   ];
-  const veranda = [
-    t(20, 1, 1), t(21, 4, 1), t(22, 7, 1), t(23, 10, 1), t(24, 13, 1), t(25, 16, 1),
-    t(26, 1, 6), t(27, 4, 6), t(28, 7, 6), t(29, 10, 6), t(30, 13, 6), t(31, 16, 6),
-  ];
+  const veranda = [...cols.map((x, i) => t(20 + i, x, 5)), ...cols.map((x, i) => t(26 + i, x, 11))];
   return { cols: 26, rows: 18, rooms: [{ id: 'bistrot', name: 'Bistrot', items: bistrot }, { id: 'veranda', name: 'Véranda', items: veranda }] };
 }
 if (!getSet('layout')) setSet('layout', defaultLayout());
-{ // migration : ancien plan 20x14 -> 26x18, billard plus petit
-  const l = getSet('layout');
-  if (l.cols === 20 && l.rows === 14) {
-    l.cols = 26; l.rows = 18;
-    for (const r of l.rooms) for (const i of r.items) if (i.type === 'billard' && i.w === 6 && i.h === 4) { i.w = 4; i.h = 3; i.x = 11; i.y = 7; }
-    setSet('layout', l);
-  }
-}
 if (!getSet('name')) setSet('name', 'The Post');
 
 const json = (res, code, obj, headers = {}) => {
@@ -123,7 +115,21 @@ async function api(req, res, url) {
     need(me?.role === 'admin', 'Réservé à l’admin');
     const b = await readBody(req);
     if (!b.layout?.rooms) throw new Error('Plan invalide');
+    db.prepare('INSERT INTO layout_versions(layout,created,by) VALUES(?,?,?)').run(JSON.stringify(getSet('layout')), Date.now(), me.username);
+    db.prepare('DELETE FROM layout_versions WHERE id NOT IN (SELECT id FROM layout_versions ORDER BY id DESC LIMIT 30)').run();
     setSet('layout', b.layout); return json(res, 200, { ok: true });
+  }
+  if (p === '/api/layout/versions' && m === 'GET') {
+    need(me?.role === 'admin', 'Réservé à l’admin');
+    return json(res, 200, { versions: db.prepare('SELECT id,created,by FROM layout_versions ORDER BY id DESC').all() });
+  }
+  if (p === '/api/layout/versions' && m === 'POST') {
+    need(me?.role === 'admin', 'Réservé à l’admin');
+    const b = await readBody(req);
+    const v = db.prepare('SELECT layout FROM layout_versions WHERE id=?').get(b.id);
+    if (!v) return json(res, 404, { error: 'Version introuvable' });
+    db.prepare('INSERT INTO layout_versions(layout,created,by) VALUES(?,?,?)').run(JSON.stringify(getSet('layout')), Date.now(), me.username);
+    setSet('layout', JSON.parse(v.layout)); return json(res, 200, { ok: true });
   }
   if (p === '/api/settings' && m === 'PUT') {
     need(me?.role === 'admin', 'Réservé à l’admin');

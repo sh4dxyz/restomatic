@@ -89,6 +89,7 @@ function editorHTML(room) {
   return `<div class="edpanel">
     <div class="row"><button class="btn sm" id="eAddT">＋ Table</button><button class="btn sm" id="eAddR">＋ Rectangle (billard…)</button>
       <span class="grow"></span><button class="btn sm" id="eCancel">Annuler</button><button class="btn sm pri" id="eSave">Enregistrer</button></div>
+    <div class="row"><button class="btn sm" id="eHist">🕘 Versions précédentes</button><button class="btn sm" id="eExp">⬇ Exporter</button><button class="btn sm" id="eImp">⬆ Importer</button><input type="file" id="eFile" accept=".json" hidden></div>
     <div class="row"><span>Taille du plan :</span><button class="btn sm" data-g="c-">Largeur −</button><button class="btn sm" data-g="c+">Largeur ＋</button><button class="btn sm" data-g="r-">Hauteur −</button><button class="btn sm" data-g="r+">Hauteur ＋</button><span class="mut">${lay.cols}×${lay.rows}</span></div>
     <div class="row"><input id="rName" value="${esc(room.name)}" style="flex:1" aria-label="Nom de la pièce"><span class="mut">nom de la pièce</span></div>
     ${it ? `<div class="grid"><div><label>Numéro / nom</label><input id="iNum" value="${esc(it.number)}"></div>
@@ -123,6 +124,15 @@ function bind() {
 }
 function bindEditor() {
   const room = S.draft.rooms[S.room], plan = $('#plan');
+  $('#eExp').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S.draft, null, 1)], { type: 'application/json' })); a.download = 'plan-' + iso(new Date()) + '.json'; a.click(); };
+  $('#eImp').onclick = () => $('#eFile').click();
+  $('#eFile').onchange = async (e) => { try { const j = JSON.parse(await e.target.files[0].text()); if (!j.rooms || !j.cols) throw 0; S.draft = j; S.room = 0; S.sel = null; render(); toast('Plan importé : pensez à enregistrer'); } catch { toast('Fichier invalide'); } };
+  $('#eHist').onclick = async () => {
+    const { versions } = await api('/layout/versions');
+    const m = modal(`<h2>Versions précédentes</h2><p class="mut">Une version est sauvegardée à chaque enregistrement du plan.</p>${versions.map((v) => `<div class="card" style="margin-bottom:6px"><div class="grow">${new Date(v.created).toLocaleString('fr-FR')} <span class="mut">${esc(v.by)}</span></div><button class="btn sm" data-v="${v.id}">Restaurer</button></div>`).join('') || '<div class="mut">Aucune version.</div>'}<button class="btn" id="vX" style="width:100%;margin-top:8px">Fermer</button>`);
+    $('#vX').onclick = closeModal;
+    m.querySelectorAll('[data-v]').forEach((b) => (b.onclick = async () => { if (!confirm('Restaurer cette version du plan ?')) return; await api('/layout/versions', 'POST', { id: +b.dataset.v }); closeModal(); S.edit = false; S.draft = null; toast('Plan restauré'); load(); }));
+  };
   document.querySelectorAll('[data-g]').forEach((b) => (b.onclick = () => {
     const k = b.dataset.g[0] === 'c' ? 'cols' : 'rows', d = b.dataset.g[1] === '+' ? 2 : -2;
     const need = Math.max(...S.draft.rooms.flatMap((r) => r.items.map((i) => (k === 'cols' ? i.x + i.w : i.y + i.h))));
