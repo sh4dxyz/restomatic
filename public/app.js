@@ -172,14 +172,17 @@ function closeModal() { $('#overlay').hidden = true; $('#overlay').innerHTML = '
 function authModal(mode = 'login') {
   const m = modal(`<h2>${mode === 'login' ? 'Connexion' : 'Créer un compte'}</h2>
     <p class="mut">Pour modifier les réservations il faut un compte.</p>
-    <label>Identifiant</label><input id="aU" autocomplete="username" autocapitalize="none"><label>Mot de passe</label><input id="aP" type="password" autocomplete="${mode === 'login' ? 'current-password' : 'new-password'}">
+    <form id="aF" autocomplete="on">
+    <label>Identifiant</label><input id="aU" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false">
+    <label>Mot de passe</label><div class="row" style="flex-wrap:nowrap"><input id="aP" name="password" type="password" autocomplete="${mode === 'login' ? 'current-password' : 'new-password'}" style="flex:1"><button type="button" class="btn" id="aEye" aria-label="Afficher le mot de passe">👁</button></div>
     <div class="err" id="aE"></div>
-    <div class="row" style="margin-top:14px"><button class="btn pri grow" id="aGo">${mode === 'login' ? 'Se connecter' : 'Créer mon compte'}</button><button class="btn" id="aSw">${mode === 'login' ? 'Créer un compte' : 'J’ai un compte'}</button></div>`);
-  const go = async () => {
+    <div class="row" style="margin-top:14px"><button type="submit" class="btn pri grow" id="aGo">${mode === 'login' ? 'Se connecter' : 'Créer mon compte'}</button><button type="button" class="btn" id="aSw">${mode === 'login' ? 'Créer un compte' : 'J’ai un compte'}</button></div></form>`);
+  $('#aF').onsubmit = async (e) => {
+    e.preventDefault();
     try { await api(mode === 'login' ? '/login' : '/register', 'POST', { username: $('#aU').value, password: $('#aP').value }); closeModal(); load(); }
-    catch (e) { $('#aE').textContent = e.message; }
+    catch (er) { $('#aE').textContent = er.message; }
   };
-  $('#aGo').onclick = go; $('#aP').onkeydown = (e) => e.key === 'Enter' && go();
+  $('#aEye').onclick = () => { const i = $('#aP'); i.type = i.type === 'password' ? 'text' : 'password'; i.focus(); };
   $('#aSw').onclick = () => authModal(mode === 'login' ? 'register' : 'login');
   $('#aU').focus();
 }
