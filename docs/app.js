@@ -16,8 +16,12 @@ const S = { date: iso(new Date()), svc: new Date().getHours() < 16 ? 'midi' : 's
 if (!svcOpen(S.date, S.svc) && svcOpen(S.date, 'soir')) S.svc = 'soir';
 
 async function api(path, method = 'GET', body) {
-  const r = await fetch('/api' + path, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+  const headers = body ? { 'Content-Type': 'application/json' } : {};
+  let tok = ''; try { tok = localStorage.getItem('tok') || ''; } catch {}
+  if (tok) headers.Authorization = 'Bearer ' + tok;
+  const r = await fetch((window.API_BASE || '') + '/api' + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
   const j = await r.json().catch(() => ({}));
+  try { if (j.token) localStorage.setItem('tok', j.token); if (path === '/logout') localStorage.removeItem('tok'); } catch {}
   if (!r.ok) throw Object.assign(new Error(j.error || 'Erreur'), { status: r.status });
   return j;
 }

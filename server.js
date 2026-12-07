@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 
 const __dir = path.dirname(fileURLToPath(import.meta.url));
-const PUB = path.join(__dir, 'public');
+const PUB = path.join(__dir, 'docs');
 const DATA = process.env.DATA_DIR || path.join(__dir, 'data');
 const PORT = process.env.PORT || 3000;
 fs.mkdirSync(DATA, { recursive: true });
@@ -59,13 +59,13 @@ const readBody = (req) => new Promise((ok, ko) => {
 });
 const cookie = (req, n) => (req.headers.cookie || '').split(';').map((s) => s.trim().split('=')).find((p) => p[0] === n)?.[1];
 const userOf = (req) => {
-  const tk = cookie(req, 'sid'); if (!tk) return null;
+  const tk = (req.headers.authorization || '').replace(/^Bearer /, '') || cookie(req, 'sid'); if (!tk) return null;
   return db.prepare('SELECT u.id,u.username,u.role FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=?').get(tk) || null;
 };
 const newSession = (res, uid, status, body) => {
   const tk = crypto.randomBytes(24).toString('hex');
   db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(tk, uid, Date.now());
-  json(res, status, body, { 'Set-Cookie': `sid=${tk}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${60 * 60 * 24 * 90}` });
+  json(res, status, { ...body, token: tk }, { 'Set-Cookie': `sid=${tk}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${60 * 60 * 24 * 90}` });
 };
 
 const clean = (s, n = 200) => String(s ?? '').trim().slice(0, n);
@@ -103,7 +103,7 @@ async function api(req, res, url) {
     return newSession(res, u.id, 201, { user: u });
   }
   if (p === '/api/logout' && m === 'POST') {
-    const tk = cookie(req, 'sid'); if (tk) db.prepare('DELETE FROM sessions WHERE token=?').run(tk);
+    const tk = (req.headers.authorization || '').replace(/^Bearer /, '') || cookie(req, 'sid'); if (tk) db.prepare('DELETE FROM sessions WHERE token=?').run(tk);
     return json(res, 200, { ok: true }, { 'Set-Cookie': 'sid=; Path=/; Max-Age=0' });
   }
   if (p === '/api/state' && m === 'GET') {
@@ -198,7 +198,13 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.
 http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://x');
-    if (url.pathname.startsWith('/api/')) return await api(req, res, url);
+    if (url.pathname.startsWith('/api/')) {
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+      res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
+      if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
+      return await api(req, res, url);
+    }
     let f = path.normalize(path.join(PUB, url.pathname === '/' ? 'index.html' : url.pathname));
     if (!f.startsWith(PUB) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) f = path.join(PUB, 'index.html');
     res.writeHead(200, { 'Content-Type': MIME[path.extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
