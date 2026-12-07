@@ -35,7 +35,7 @@ function defaultLayout() {
   let id = 1;
   const t = (n, x, y, w = 2, h = 2) => ({ id: id++, type: 'table', number: String(n), x, y, w, h });
   const bistrot = [
-    { id: id++, type: 'billard', number: 'Billard', x: 7, y: 5, w: 6, h: 4 },
+    { id: id++, type: 'billard', number: 'Billard', x: 11, y: 7, w: 4, h: 3 },
     t(1, 1, 1), t(2, 4, 1), t(3, 7, 1), t(4, 10, 1), t(5, 13, 1), t(6, 16, 1),
     t(7, 1, 5), t(8, 1, 9), t(9, 16, 5), t(10, 16, 9),
     t(11, 4, 11), t(12, 7, 11), t(13, 10, 11), t(14, 13, 11),
@@ -44,9 +44,17 @@ function defaultLayout() {
     t(20, 1, 1), t(21, 4, 1), t(22, 7, 1), t(23, 10, 1), t(24, 13, 1), t(25, 16, 1),
     t(26, 1, 6), t(27, 4, 6), t(28, 7, 6), t(29, 10, 6), t(30, 13, 6), t(31, 16, 6),
   ];
-  return { cols: 20, rows: 14, rooms: [{ id: 'bistrot', name: 'Bistrot', items: bistrot }, { id: 'veranda', name: 'Véranda', items: veranda }] };
+  return { cols: 26, rows: 18, rooms: [{ id: 'bistrot', name: 'Bistrot', items: bistrot }, { id: 'veranda', name: 'Véranda', items: veranda }] };
 }
 if (!getSet('layout')) setSet('layout', defaultLayout());
+{ // migration : ancien plan 20x14 -> 26x18, billard plus petit
+  const l = getSet('layout');
+  if (l.cols === 20 && l.rows === 14) {
+    l.cols = 26; l.rows = 18;
+    for (const r of l.rooms) for (const i of r.items) if (i.type === 'billard' && i.w === 6 && i.h === 4) { i.w = 4; i.h = 3; i.x = 11; i.y = 7; }
+    setSet('layout', l);
+  }
+}
 if (!getSet('name')) setSet('name', 'The Post');
 
 const json = (res, code, obj, headers = {}) => {

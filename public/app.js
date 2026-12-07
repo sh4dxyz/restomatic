@@ -61,7 +61,7 @@ function render() {
     <div class="tabs">${['midi', 'soir'].map((s) => `<button class="tab ${S.svc === s ? 'on' : ''}" data-svc="${s}">${s === 'midi' ? '☀ Midi' : '🌙 Soir'} <span class="mut" style="color:inherit;opacity:.7">${fmtT(HOURS[s][0])}–${fmtT(HOURS[s][1])}</span></button>`).join('')}</div>
     ${!open ? `<div class="closed">${d.getDay() === 0 ? 'Fermé le dimanche' : 'Pas de service le samedi midi'}</div>` : ''}
     <div class="tabs">${lay.rooms.map((r, i) => `<button class="tab ${S.room === i ? 'on' : ''}" data-room="${i}">${esc(r.name)}</button>`).join('')}</div>
-    <div class="plan-wrap"><div class="plan ${S.edit ? 'edit' : ''}" id="plan">${room.items.map(itemHTML).join('')}</div>
+    <div class="plan-wrap"><div class="plan-scroll"><div class="plan ${S.edit ? 'edit' : ''}" id="plan" style="aspect-ratio:${lay.cols}/${lay.rows};background-size:${100 / lay.cols}% ${100 / lay.rows}%">${room.items.map(itemHTML).join('')}</div></div>
       ${S.edit ? editorHTML(room) : ''}</div>
     ${open && !S.edit ? `<div class="row" style="margin:12px 2px 0"><b class="grow">${list.length} réservation${list.length > 1 ? 's' : ''} · ${covers} couvert${covers > 1 ? 's' : ''}</b>
       <button class="btn sm" id="bPrint">Imprimer</button></div>
@@ -84,10 +84,12 @@ function cardHTML(r) {
     <div class="mut">${esc(r.phone)}${r.notes ? ' · ' + esc(r.notes) : ''}</div></div>${r.arrived ? '✅' : ''}</div>`;
 }
 function editorHTML(room) {
+  const lay = S.draft;
   const it = room.items.find((i) => i.id === S.sel);
   return `<div class="edpanel">
     <div class="row"><button class="btn sm" id="eAddT">＋ Table</button><button class="btn sm" id="eAddR">＋ Rectangle (billard…)</button>
       <span class="grow"></span><button class="btn sm" id="eCancel">Annuler</button><button class="btn sm pri" id="eSave">Enregistrer</button></div>
+    <div class="row"><span>Taille du plan :</span><button class="btn sm" data-g="c-">Largeur −</button><button class="btn sm" data-g="c+">Largeur ＋</button><button class="btn sm" data-g="r-">Hauteur −</button><button class="btn sm" data-g="r+">Hauteur ＋</button><span class="mut">${lay.cols}×${lay.rows}</span></div>
     <div class="row"><input id="rName" value="${esc(room.name)}" style="flex:1" aria-label="Nom de la pièce"><span class="mut">nom de la pièce</span></div>
     ${it ? `<div class="grid"><div><label>Numéro / nom</label><input id="iNum" value="${esc(it.number)}"></div>
       <div><label>Places${it.type === 'table' ? '' : ' (n/a)'}</label><input id="iSeats" type="number" min="1" max="18" value="${it.seats || ''}" ${it.type === 'table' ? '' : 'disabled'}></div>
@@ -121,6 +123,11 @@ function bind() {
 }
 function bindEditor() {
   const room = S.draft.rooms[S.room], plan = $('#plan');
+  document.querySelectorAll('[data-g]').forEach((b) => (b.onclick = () => {
+    const k = b.dataset.g[0] === 'c' ? 'cols' : 'rows', d = b.dataset.g[1] === '+' ? 2 : -2;
+    const need = Math.max(...S.draft.rooms.flatMap((r) => r.items.map((i) => (k === 'cols' ? i.x + i.w : i.y + i.h))));
+    S.draft[k] = Math.min(60, Math.max(need, 10, S.draft[k] + d)); render();
+  }));
   $('#rName').oninput = (e) => (room.name = e.target.value);
   $('#eCancel').onclick = () => { S.edit = false; S.draft = null; render(); };
   $('#eSave').onclick = async () => {

@@ -20,9 +20,10 @@ main{max-width:1100px;margin:0 auto;padding:10px 10px 110px}
 .tab{flex:1;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-weight:600}
 .tab.on{background:var(--ink);color:var(--bg)}
 .plan-wrap{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px}
-.plan{position:relative;width:100%;aspect-ratio:20/14;container-type:inline-size;border-radius:10px;background:#faf8f3;touch-action:manipulation;overflow:hidden}
+.plan-scroll{overflow-x:auto;border-radius:10px}
+.plan{position:relative;width:100%;min-width:620px;container-type:inline-size;border-radius:10px;background:#faf8f3;touch-action:manipulation;overflow:hidden}
 @media (prefers-color-scheme:dark){.plan{background:#232b35}}
-.plan.edit{background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:5% 7.1428%}
+.plan.edit{background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);}
 .it{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:1.2cqw;border:.35cqw solid var(--freeb);background:var(--free);font-weight:700;font-size:2.6cqw;line-height:1.1;user-select:none;-webkit-user-select:none;overflow:hidden;text-align:center;padding:0}
 .it.busy{background:var(--busy);border-color:var(--busyb)}
 .it.here{background:var(--here);border-color:#2f8f46}
