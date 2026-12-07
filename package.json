@@ -1,0 +1,9 @@
+{
+  "name": "restomatic",
+  "version": "1.0.0",
+  "description": "Plan de table et réservations pour The Post",
+  "type": "module",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=22.13" }
+}

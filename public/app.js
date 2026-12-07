@@ -1,0 +1,299 @@
+'use strict';
+const HOURS = { midi: ['12:00', '14:30'], soir: ['18:00', '22:30'] };
+const DAYS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pad = (n) => String(n).padStart(2, '0');
+const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const parseISO = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const slots = (svc) => { const [a, b] = HOURS[svc].map((t) => +t.slice(0, 2) * 60 + +t.slice(3)); const r = []; for (let m = a; m <= b; m += 15) r.push(`${pad(m / 60 | 0)}:${pad(m % 60)}`); return r; };
+const mins = (t) => +t.slice(0, 2) * 60 + +t.slice(3);
+const fmtT = (t) => t.replace(':', 'h');
+const svcOpen = (date, svc) => { const w = parseISO(date).getDay(); if (w === 0) return false; if (w === 6 && svc === 'midi') return false; return true; };
+const svcOf = (t) => (mins(t) < 16 * 60 ? 'midi' : 'soir');
+
+const S = { date: iso(new Date()), svc: new Date().getHours() < 16 ? 'midi' : 'soir', room: 0, me: null, name: 'The Post', layout: null, res: [], edit: false, draft: null, sel: null, busy: false };
+if (!svcOpen(S.date, S.svc) && svcOpen(S.date, 'soir')) S.svc = 'soir';
+
+async function api(path, method = 'GET', body) {
+  const r = await fetch('/api' + path, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(j.error || 'Erreur'), { status: r.status });
+  return j;
+}
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), 2500); }
+const isAdmin = () => S.me?.role === 'admin';
+
+async function load(quiet) {
+  if (S.edit && quiet) return;
+  try {
+    const j = await api('/state?date=' + S.date);
+    S.me = j.user; S.name = j.name; S.layout = j.layout; S.res = j.reservations;
+    document.title = S.name + ' – Réservations';
+    if (S.room >= S.layout.rooms.length) S.room = 0;
+    if (!(quiet && $('#overlay').hidden === false)) render();
+  } catch (e) { if (!quiet) toast(e.message); }
+}
+
+// ---------- rendering ----------
+function svcRes() { return S.res.filter((r) => svcOf(r.time) === S.svc); }
+function tableRes(num) { return svcRes().filter((r) => r.tables.includes(num)); }
+function curLayout() { return S.edit ? S.draft : S.layout; }
+
+function render() {
+  const lay = curLayout(), room = lay.rooms[S.room], d = parseISO(S.date);
+  const open = svcOpen(S.date, S.svc), list = svcRes();
+  const covers = list.reduce((a, r) => a + r.covers, 0);
+  $('#app').innerHTML = `
+  <header>
+    <div class="row"><h1 class="grow">${esc(S.name)}</h1>
+      ${isAdmin() ? `<button class="btn sm ${S.edit ? 'on' : ''}" id="bEdit">${S.edit ? '✔ Mode éditeur' : '✎ Éditeur'}</button>` : ''}
+      ${isAdmin() ? '<button class="btn sm" id="bAdmin">⚙</button>' : ''}
+      <button class="btn sm" id="bUser">${S.me ? '👤 ' + esc(S.me.username) : 'Connexion'}</button></div>
+    <div class="row" style="margin-top:8px">
+      <button class="btn sm" id="bPrev">‹</button>
+      <input type="date" id="dDate" value="${S.date}" style="width:auto;flex:1">
+      <button class="btn sm" id="bNext">›</button>
+      <button class="btn sm" id="bToday">Auj.</button></div>
+    <div class="mut" style="color:#cbd5e1;margin-top:4px">${DAYS[d.getDay()]} ${d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}</div>
+  </header>
+  <main>
+    <div class="tabs">${['midi', 'soir'].map((s) => `<button class="tab ${S.svc === s ? 'on' : ''}" data-svc="${s}">${s === 'midi' ? '☀ Midi' : '🌙 Soir'} <span class="mut" style="color:inherit;opacity:.7">${fmtT(HOURS[s][0])}–${fmtT(HOURS[s][1])}</span></button>`).join('')}</div>
+    ${!open ? `<div class="closed">${d.getDay() === 0 ? 'Fermé le dimanche' : 'Pas de service le samedi midi'}</div>` : ''}
+    <div class="tabs">${lay.rooms.map((r, i) => `<button class="tab ${S.room === i ? 'on' : ''}" data-room="${i}">${esc(r.name)}</button>`).join('')}</div>
+    <div class="plan-wrap"><div class="plan ${S.edit ? 'edit' : ''}" id="plan">${room.items.map(itemHTML).join('')}</div>
+      ${S.edit ? editorHTML(room) : ''}</div>
+    ${open && !S.edit ? `<div class="row" style="margin:12px 2px 0"><b class="grow">${list.length} réservation${list.length > 1 ? 's' : ''} · ${covers} couvert${covers > 1 ? 's' : ''}</b>
+      <button class="btn sm" id="bPrint">Imprimer</button></div>
+      <div class="list">${list.map(cardHTML).join('') || '<div class="mut">Aucune réservation pour ce service.</div>'}</div>` : ''}
+  </main>
+  ${open && !S.edit ? `<div class="bar"><input id="quick" placeholder="Saisie rapide : Dupont 4 20h30 0612345678" enterkeyhint="go" autocomplete="off"><button class="btn pri" id="bQuick">＋</button></div>` : ''}`;
+  bind();
+}
+function itemHTML(it) {
+  const lay = curLayout();
+  const rs = it.type === 'table' ? tableRes(it.number) : [];
+  const first = rs[0];
+  const cls = ['it', it.type === 'billard' ? 'billard' : '', rs.length ? (rs.every((r) => r.arrived) ? 'here' : 'busy') : '', S.edit && S.sel === it.id ? 'sel' : ''].join(' ');
+  const sub = S.edit ? (it.type === 'table' && it.seats ? `<small>${it.seats} pl.</small>` : '') : first ? `<small>${fmtT(first.time)} · ${first.covers}p${rs.length > 1 ? ' +' + (rs.length - 1) : ''}</small>` : '';
+  return `<div class="${cls}" data-id="${it.id}" style="left:${it.x / lay.cols * 100}%;top:${it.y / lay.rows * 100}%;width:${it.w / lay.cols * 100}%;height:${it.h / lay.rows * 100}%"><span>${esc(it.number)}</span>${sub}</div>`;
+}
+function cardHTML(r) {
+  return `<div class="card ${r.arrived ? 'here' : ''}" data-res="${r.id}"><div class="t">${fmtT(r.time)}</div>
+    <div class="grow"><b>${esc(r.name) || '—'}</b> <span class="pill">${r.covers} pers.</span>${r.tables.map((t) => `<span class="pill">T${esc(t)}</span>`).join('')}
+    <div class="mut">${esc(r.phone)}${r.notes ? ' · ' + esc(r.notes) : ''}</div></div>${r.arrived ? '✅' : ''}</div>`;
+}
+function editorHTML(room) {
+  const it = room.items.find((i) => i.id === S.sel);
+  return `<div class="edpanel">
+    <div class="row"><button class="btn sm" id="eAddT">＋ Table</button><button class="btn sm" id="eAddR">＋ Rectangle (billard…)</button>
+      <span class="grow"></span><button class="btn sm" id="eCancel">Annuler</button><button class="btn sm pri" id="eSave">Enregistrer</button></div>
+    <div class="row"><input id="rName" value="${esc(room.name)}" style="flex:1" aria-label="Nom de la pièce"><span class="mut">nom de la pièce</span></div>
+    ${it ? `<div class="grid"><div><label>Numéro / nom</label><input id="iNum" value="${esc(it.number)}"></div>
+      <div><label>Places${it.type === 'table' ? '' : ' (n/a)'}</label><input id="iSeats" type="number" min="1" max="18" value="${it.seats || ''}" ${it.type === 'table' ? '' : 'disabled'}></div>
+      <div><label>Largeur / hauteur</label><div class="row"><button class="btn sm" data-sz="w-">W−</button><button class="btn sm" data-sz="w+">W＋</button><button class="btn sm" data-sz="h-">H−</button><button class="btn sm" data-sz="h+">H＋</button></div></div>
+      <div><label>&nbsp;</label><button class="btn sm danger" id="iDel">Supprimer</button></div></div>`
+      : '<div class="mut">Touchez un élément pour le modifier, glissez-le pour le déplacer.</div>'}</div>`;
+}
+
+// ---------- events ----------
+function bind() {
+  $('#bUser').onclick = S.me ? userModal : authModal;
+  if ($('#bAdmin')) $('#bAdmin').onclick = adminModal;
+  if ($('#bEdit')) $('#bEdit').onclick = () => { if (S.edit) return; S.edit = true; S.draft = JSON.parse(JSON.stringify(S.layout)); S.sel = null; render(); };
+  const go = (n) => { S.date = iso(new Date(parseISO(S.date).getTime() + n * 864e5 + 36e5)); load(); };
+  $('#bPrev').onclick = () => go(-1); $('#bNext').onclick = () => go(1);
+  $('#bToday').onclick = () => { S.date = iso(new Date()); load(); };
+  $('#dDate').onchange = (e) => { if (e.target.value) { S.date = e.target.value; load(); } };
+  document.querySelectorAll('[data-svc]').forEach((b) => (b.onclick = () => { S.svc = b.dataset.svc; render(); }));
+  document.querySelectorAll('[data-room]').forEach((b) => (b.onclick = () => { S.room = +b.dataset.room; S.sel = null; render(); }));
+  document.querySelectorAll('[data-res]').forEach((b) => (b.onclick = () => resModal(S.res.find((r) => r.id == b.dataset.res))));
+  if ($('#bPrint')) $('#bPrint').onclick = () => window.print();
+  if ($('#quick')) {
+    const q = () => { const v = $('#quick').value.trim(); quickEntry(v); };
+    $('#bQuick').onclick = q; $('#quick').onkeydown = (e) => e.key === 'Enter' && q();
+  }
+  if (S.edit) return bindEditor();
+  document.querySelectorAll('.it').forEach((el) => {
+    const it = curLayout().rooms[S.room].items.find((i) => i.id == el.dataset.id);
+    if (it.type === 'table') el.onclick = () => tableModal(it);
+  });
+}
+function bindEditor() {
+  const room = S.draft.rooms[S.room], plan = $('#plan');
+  $('#rName').oninput = (e) => (room.name = e.target.value);
+  $('#eCancel').onclick = () => { S.edit = false; S.draft = null; render(); };
+  $('#eSave').onclick = async () => {
+    const nums = S.draft.rooms.flatMap((r) => r.items.filter((i) => i.type === 'table').map((i) => i.number));
+    const dup = nums.find((n, i) => nums.indexOf(n) !== i);
+    if (dup) return toast('Numéro de table en double : ' + dup);
+    try { await api('/layout', 'PUT', { layout: S.draft }); S.edit = false; S.draft = null; toast('Plan enregistré'); load(); } catch (e) { toast(e.message); }
+  };
+  const nextNum = () => { const all = S.draft.rooms.flatMap((r) => r.items.map((i) => +i.number)).filter((n) => n > 0); return String(Math.max(0, ...all) + 1); };
+  const nid = () => Math.max(0, ...S.draft.rooms.flatMap((r) => r.items.map((i) => i.id))) + 1;
+  const add = (o) => { const it = { id: nid(), x: 0, y: 0, ...o }; room.items.push(it); S.sel = it.id; render(); };
+  $('#eAddT').onclick = () => add({ type: 'table', number: nextNum(), w: 2, h: 2, seats: 4 });
+  $('#eAddR').onclick = () => add({ type: 'billard', number: 'Billard', w: 6, h: 4 });
+  const it = room.items.find((i) => i.id === S.sel);
+  if (it) {
+    $('#iNum').oninput = (e) => { it.number = e.target.value; plan.querySelector(`[data-id="${it.id}"] span`).textContent = it.number; };
+    $('#iSeats').oninput = (e) => (it.seats = Math.min(18, Math.max(1, +e.target.value || 0)) || undefined);
+    $('#iDel').onclick = () => { room.items = room.items.filter((i) => i !== it); S.sel = null; render(); };
+    document.querySelectorAll('[data-sz]').forEach((b) => (b.onclick = () => {
+      const [k, s] = [b.dataset.sz[0], b.dataset.sz[1]], max = k === 'w' ? S.draft.cols : S.draft.rows;
+      it[k] = Math.min(max, Math.max(1, it[k] + (s === '+' ? 1 : -1))); it.x = Math.min(it.x, S.draft.cols - it.w); it.y = Math.min(it.y, S.draft.rows - it.h); render();
+    }));
+  }
+  plan.querySelectorAll('.it').forEach((el) => {
+    const m = room.items.find((i) => i.id == el.dataset.id);
+    el.onpointerdown = (ev) => {
+      ev.preventDefault(); el.setPointerCapture(ev.pointerId);
+      const r = plan.getBoundingClientRect(), cw = r.width / S.draft.cols, ch = r.height / S.draft.rows;
+      const sx = ev.clientX, sy = ev.clientY, ox = m.x, oy = m.y; let moved = false;
+      el.onpointermove = (e) => {
+        const nx = Math.min(S.draft.cols - m.w, Math.max(0, ox + Math.round((e.clientX - sx) / cw)));
+        const ny = Math.min(S.draft.rows - m.h, Math.max(0, oy + Math.round((e.clientY - sy) / ch)));
+        if (nx !== m.x || ny !== m.y) { moved = true; m.x = nx; m.y = ny; el.style.left = nx / S.draft.cols * 100 + '%'; el.style.top = ny / S.draft.rows * 100 + '%'; }
+      };
+      el.onpointerup = () => { el.onpointermove = el.onpointerup = null; if (!moved || S.sel !== m.id) { S.sel = m.id; render(); } };
+    };
+  });
+}
+
+// ---------- modals ----------
+function modal(html) {
+  const o = $('#overlay'); o.hidden = false;
+  o.innerHTML = `<div class="modal">${html}</div>`;
+  o.onclick = (e) => { if (e.target === o) closeModal(); };
+  return o.firstChild;
+}
+function closeModal() { $('#overlay').hidden = true; $('#overlay').innerHTML = ''; }
+
+function authModal(mode = 'login') {
+  const m = modal(`<h2>${mode === 'login' ? 'Connexion' : 'Créer un compte'}</h2>
+    <p class="mut">Pour modifier les réservations il faut un compte.</p>
+    <label>Identifiant</label><input id="aU" autocomplete="username" autocapitalize="none"><label>Mot de passe</label><input id="aP" type="password" autocomplete="${mode === 'login' ? 'current-password' : 'new-password'}">
+    <div class="err" id="aE"></div>
+    <div class="row" style="margin-top:14px"><button class="btn pri grow" id="aGo">${mode === 'login' ? 'Se connecter' : 'Créer mon compte'}</button><button class="btn" id="aSw">${mode === 'login' ? 'Créer un compte' : 'J’ai un compte'}</button></div>`);
+  const go = async () => {
+    try { await api(mode === 'login' ? '/login' : '/register', 'POST', { username: $('#aU').value, password: $('#aP').value }); closeModal(); load(); }
+    catch (e) { $('#aE').textContent = e.message; }
+  };
+  $('#aGo').onclick = go; $('#aP').onkeydown = (e) => e.key === 'Enter' && go();
+  $('#aSw').onclick = () => authModal(mode === 'login' ? 'register' : 'login');
+  $('#aU').focus();
+}
+function userModal() {
+  modal(`<h2>${esc(S.me.username)}</h2><p class="mut">${isAdmin() ? 'Administrateur' : 'Utilisateur'}</p>
+    <label>Changer mon mot de passe</label><input id="pO" type="password" placeholder="Ancien mot de passe"><input id="pN" type="password" placeholder="Nouveau mot de passe" style="margin-top:6px">
+    <div class="err" id="pE"></div>
+    <div class="row" style="margin-top:14px"><button class="btn" id="pS">Changer</button><span class="grow"></span><button class="btn danger" id="pL">Déconnexion</button></div>`);
+  $('#pS').onclick = async () => { try { await api('/password', 'PUT', { old: $('#pO').value, new: $('#pN').value }); toast('Mot de passe changé'); closeModal(); } catch (e) { $('#pE').textContent = e.message; } };
+  $('#pL').onclick = async () => { await api('/logout', 'POST'); closeModal(); load(); };
+}
+async function adminModal() {
+  const { users } = await api('/users');
+  const m = modal(`<h2>Paramètres admin</h2><label>Nom du restaurant</label>
+    <div class="row"><input id="sN" value="${esc(S.name)}" class="grow" style="flex:1"><button class="btn" id="sS">OK</button></div>
+    <label>Comptes</label>${users.map((u) => `<div class="card" style="margin-bottom:6px"><div class="grow"><b>${esc(u.username)}</b> <span class="mut">${u.role === 'admin' ? 'admin' : 'utilisateur'}</span></div>
+      ${u.username === S.me.username ? '' : `<button class="btn sm" data-role="${u.id}:${u.role === 'admin' ? 'user' : 'admin'}">${u.role === 'admin' ? 'Retirer admin' : 'Rendre admin'}</button><button class="btn sm" data-pw="${u.id}">Mot de passe</button><button class="btn sm danger" data-del="${u.id}">✕</button>`}</div>`).join('')}
+    <button class="btn" id="xC" style="margin-top:8px;width:100%">Fermer</button>`);
+  $('#xC').onclick = closeModal;
+  $('#sS').onclick = async () => { await api('/settings', 'PUT', { name: $('#sN').value }); toast('Nom enregistré'); load(); };
+  m.querySelectorAll('[data-role]').forEach((b) => (b.onclick = async () => { const [id, role] = b.dataset.role.split(':'); await api('/users/' + id, 'PUT', { role }); adminModal(); }));
+  m.querySelectorAll('[data-pw]').forEach((b) => (b.onclick = async () => { const p = prompt('Nouveau mot de passe (4 caractères min.)'); if (p) { await api('/users/' + b.dataset.pw, 'PUT', { password: p }); toast('Mot de passe changé'); } }));
+  m.querySelectorAll('[data-del]').forEach((b) => (b.onclick = async () => { if (confirm('Supprimer ce compte ?')) { await api('/users/' + b.dataset.del, 'DELETE'); adminModal(); } }));
+}
+
+function tableModal(it) {
+  const rs = tableRes(it.number);
+  const m = modal(`<h2>Table ${esc(it.number)}</h2><p class="mut">${it.seats ? it.seats + ' places · ' : ''}${S.svc === 'midi' ? 'Midi' : 'Soir'}</p>
+    ${rs.map(cardHTML).join('') || '<div class="mut">Libre pour ce service.</div>'}
+    <div class="row" style="margin-top:14px"><button class="btn pri grow" id="tNew">＋ Réserver cette table</button><button class="btn" id="tX">Fermer</button></div>`);
+  m.querySelectorAll('[data-res]').forEach((b) => (b.onclick = () => resModal(S.res.find((r) => r.id == b.dataset.res))));
+  $('#tX').onclick = closeModal;
+  $('#tNew').onclick = () => (S.me ? resModal({ tables: [it.number] }) : authModal());
+}
+
+function allTables() { return S.layout.rooms.flatMap((r) => r.items.filter((i) => i.type === 'table').map((i) => ({ ...i, room: r.name }))); }
+function busyAt(num, time, exceptId) { return svcRes().some((r) => r.id !== exceptId && r.tables.includes(num) && Math.abs(mins(r.time) - mins(time)) < 105); }
+function suggestTable(covers, time, exceptId) {
+  const free = allTables().filter((t) => !busyAt(t.number, time, exceptId));
+  const fit = free.filter((t) => (t.seats || 4) >= covers).sort((a, b) => (a.seats || 4) - (b.seats || 4));
+  return fit[0]?.number;
+}
+
+function resModal(r0) {
+  if (!S.me) return authModal();
+  const isNew = !r0.id;
+  const sl = slots(S.svc);
+  const r = { time: r0.time || sl[Math.min(4, sl.length - 1)], covers: r0.covers || 2, name: r0.name || '', phone: r0.phone || '', notes: r0.notes || '', arrived: !!r0.arrived, tables: [...(r0.tables || [])], id: r0.id };
+  const m = modal('');
+  const draw = () => {
+    const tabs = allTables();
+    m.innerHTML = `<h2>${isNew ? 'Nouvelle réservation' : 'Réservation'}</h2>
+    <label>Heure</label><div class="times">${sl.map((t) => `<button class="chip ${r.time === t ? 'on' : ''}" data-t="${t}">${fmtT(t)}</button>`).join('')}</div>
+    <label>Couverts (max 18)</label><div class="stepper"><button class="btn" id="cM">−</button><b>${r.covers}</b><button class="btn" id="cP">＋</button></div>
+    <label>Nom</label><input id="rN" value="${esc(r.name)}" autocomplete="off"><div class="sugg" id="sgN" hidden></div>
+    <label>Téléphone</label><input id="rP" value="${esc(r.phone)}" inputmode="tel" autocomplete="off"><div class="sugg" id="sgP" hidden></div>
+    <label>Table(s) <span class="mut">— orange = déjà prise vers cette heure</span></label>
+    <div class="chips">${tabs.map((t) => `<button class="chip ${r.tables.includes(t.number) ? 'on' : ''} ${busyAt(t.number, r.time, r.id) ? 'busy' : ''}" data-tb="${esc(t.number)}">${esc(t.number)}${t.seats ? ` <small>${t.seats}p</small>` : ''}</button>`).join('')}</div>
+    <div class="row" style="margin-top:6px"><button class="btn sm" id="rAuto">✨ Suggérer une table</button></div>
+    <label>Notes</label><input id="rO" value="${esc(r.notes)}" placeholder="Allergies, anniversaire, chaise bébé…">
+    ${isNew ? '' : `<label><input type="checkbox" id="rA" ${r.arrived ? 'checked' : ''} style="width:auto;min-height:0"> Client arrivé</label>`}
+    <div class="err" id="rE"></div>
+    <div class="row" style="margin-top:14px"><button class="btn pri grow" id="rS">Enregistrer</button>${isNew ? '' : '<button class="btn danger" id="rD">Supprimer</button>'}<button class="btn" id="rX">Annuler</button></div>`;
+    const keep = () => { r.name = $('#rN').value; r.phone = $('#rP').value; r.notes = $('#rO').value; if ($('#rA')) r.arrived = $('#rA').checked; };
+    m.querySelectorAll('[data-t]').forEach((b) => (b.onclick = () => { keep(); r.time = b.dataset.t; draw(); }));
+    m.querySelectorAll('[data-tb]').forEach((b) => (b.onclick = () => { keep(); const n = b.dataset.tb; r.tables = r.tables.includes(n) ? r.tables.filter((x) => x !== n) : [...r.tables, n]; draw(); }));
+    $('#cM').onclick = () => { keep(); r.covers = Math.max(1, r.covers - 1); draw(); };
+    $('#cP').onclick = () => { keep(); r.covers = Math.min(18, r.covers + 1); draw(); };
+    $('#rAuto').onclick = () => { keep(); const t = suggestTable(r.covers, r.time, r.id); if (t) { r.tables = [t]; draw(); } else toast('Aucune table libre assez grande'); };
+    $('#rX').onclick = closeModal;
+    if ($('#rD')) $('#rD').onclick = async () => { if (confirm('Supprimer cette réservation ?')) { await api('/reservations/' + r.id, 'DELETE'); closeModal(); load(); } };
+    $('#rS').onclick = async () => {
+      keep();
+      if (!r.name.trim() && !r.phone.trim()) return ($('#rE').textContent = 'Indiquez au moins un nom ou un téléphone');
+      const dup = r.tables.filter((n) => busyAt(n, r.time, r.id));
+      if (dup.length && !confirm(`Table ${dup.join(', ')} déjà réservée vers cette heure. Enregistrer quand même ?`)) return;
+      try { const body = { ...r, date: S.date }; if (r.id) await api('/reservations/' + r.id, 'PUT', body); else await api('/reservations', 'POST', body); closeModal(); toast('Réservation enregistrée'); load(); }
+      catch (e) { $('#rE').textContent = e.message; }
+    };
+    // mémoire intelligente
+    const suggest = (inputId, boxId, other) => {
+      const inp = $(inputId), box = $(boxId); let tm;
+      inp.oninput = () => {
+        clearTimeout(tm);
+        tm = setTimeout(async () => {
+          const q = inp.value.trim(); if (q.length < 2) { box.hidden = true; return; }
+          const { contacts } = await api('/contacts?q=' + encodeURIComponent(q)).catch(() => ({ contacts: [] }));
+          box.hidden = !contacts.length;
+          box.innerHTML = contacts.map((c, i) => `<button data-i="${i}">${esc(c.name)} <span class="mut">${esc(c.phone)} · ${c.count}×</span></button>`).join('');
+          box.querySelectorAll('button').forEach((b) => (b.onclick = () => { const c = contacts[b.dataset.i]; $('#rN').value = c.name; $('#rP').value = c.phone; box.hidden = true; }));
+        }, 200);
+      };
+    };
+    suggest('#rN', '#sgN'); suggest('#rP', '#sgP');
+  };
+  draw();
+}
+
+// Saisie rapide : "Dupont 4 20h30 0612345678"
+function quickEntry(text) {
+  if (!S.me) return authModal();
+  let t = ' ' + text + ' ', time, phone = '', covers;
+  const ph = t.match(/(?:\+?33|0)[\s.]?[1-9](?:[\s.]?\d{2}){4}/); if (ph) { phone = ph[0].trim(); t = t.replace(ph[0], ' '); }
+  const tm = t.match(/(\d{1,2})\s?[h:]\s?(\d{2})?/i); if (tm) { time = `${pad(+tm[1])}:${tm[2] || '00'}`; t = t.replace(tm[0], ' '); }
+  const cv = t.match(/(\d{1,2})\s*(?:pers\w*|p\b|couverts?|pax|personnes?)/i) || t.match(/(?:^|\s)(\d{1,2})(?=\s|$)/);
+  if (cv) { covers = Math.min(18, +cv[1]); t = t.replace(cv[0], ' '); }
+  const name = t.replace(/\s+/g, ' ').trim();
+  const sl = slots(S.svc), ts = time && sl.includes(time) ? time : time ? sl.reduce((a, b) => (Math.abs(mins(b) - mins(time)) < Math.abs(mins(a) - mins(time)) ? b : a)) : undefined;
+  const base = { name, phone, covers, time: ts };
+  const tb = suggestTable(covers || 2, ts || sl[4]);
+  if (tb) base.tables = [tb];
+  if (!phone && name) api('/contacts?q=' + encodeURIComponent(name)).then(({ contacts }) => { const c = contacts.find((x) => x.name.toLowerCase() === name.toLowerCase()); if (c) base.phone = c.phone; }).finally(() => resModal(base)); else resModal(base);
+}
+
+window.addEventListener('beforeunload', () => {});
+load();
+setInterval(() => load(true), 10000);

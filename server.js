@@ -1,0 +1,195 @@
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { DatabaseSync } from 'node:sqlite';
+
+const __dir = path.dirname(fileURLToPath(import.meta.url));
+const PUB = path.join(__dir, 'public');
+const DATA = process.env.DATA_DIR || path.join(__dir, 'data');
+const PORT = process.env.PORT || 3000;
+fs.mkdirSync(DATA, { recursive: true });
+const db = new DatabaseSync(path.join(DATA, 'restomatic.db'));
+db.exec(`
+PRAGMA journal_mode=WAL;
+CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, username TEXT UNIQUE COLLATE NOCASE, salt TEXT, hash TEXT, role TEXT DEFAULT 'user');
+CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user_id INTEGER, created INTEGER);
+CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS reservations(id INTEGER PRIMARY KEY, date TEXT, time TEXT, tables TEXT, covers INTEGER, name TEXT, phone TEXT, notes TEXT, arrived INTEGER DEFAULT 0, created_by TEXT, created INTEGER);
+CREATE INDEX IF NOT EXISTS idx_res_date ON reservations(date);
+CREATE TABLE IF NOT EXISTS contacts(id INTEGER PRIMARY KEY, name TEXT, phone TEXT, count INTEGER DEFAULT 1, last INTEGER, UNIQUE(name, phone));
+`);
+
+const hash = (pw, salt) => crypto.scryptSync(pw, salt, 32).toString('hex');
+function addUser(username, pw, role) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  db.prepare('INSERT INTO users(username,salt,hash,role) VALUES(?,?,?,?)').run(username, salt, hash(pw, salt), role);
+}
+if (!db.prepare("SELECT 1 FROM users WHERE username='admin'").get()) addUser('admin', 'admin', 'admin');
+
+const getSet = (k, d) => { const r = db.prepare('SELECT value FROM settings WHERE key=?').get(k); return r ? JSON.parse(r.value) : d; };
+const setSet = (k, v) => db.prepare('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(k, JSON.stringify(v));
+
+function defaultLayout() {
+  let id = 1;
+  const t = (n, x, y, w = 2, h = 2) => ({ id: id++, type: 'table', number: String(n), x, y, w, h });
+  const bistrot = [
+    { id: id++, type: 'billard', number: 'Billard', x: 7, y: 5, w: 6, h: 4 },
+    t(1, 1, 1), t(2, 4, 1), t(3, 7, 1), t(4, 10, 1), t(5, 13, 1), t(6, 16, 1),
+    t(7, 1, 5), t(8, 1, 9), t(9, 16, 5), t(10, 16, 9),
+    t(11, 4, 11), t(12, 7, 11), t(13, 10, 11), t(14, 13, 11),
+  ];
+  const veranda = [
+    t(20, 1, 1), t(21, 4, 1), t(22, 7, 1), t(23, 10, 1), t(24, 13, 1), t(25, 16, 1),
+    t(26, 1, 6), t(27, 4, 6), t(28, 7, 6), t(29, 10, 6), t(30, 13, 6), t(31, 16, 6),
+  ];
+  return { cols: 20, rows: 14, rooms: [{ id: 'bistrot', name: 'Bistrot', items: bistrot }, { id: 'veranda', name: 'Véranda', items: veranda }] };
+}
+if (!getSet('layout')) setSet('layout', defaultLayout());
+if (!getSet('name')) setSet('name', 'The Post');
+
+const json = (res, code, obj, headers = {}) => {
+  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers });
+  res.end(JSON.stringify(obj));
+};
+const readBody = (req) => new Promise((ok, ko) => {
+  let b = ''; req.on('data', (c) => { b += c; if (b.length > 2e6) { ko(new Error('too big')); req.destroy(); } });
+  req.on('end', () => { try { ok(b ? JSON.parse(b) : {}); } catch (e) { ko(e); } });
+});
+const cookie = (req, n) => (req.headers.cookie || '').split(';').map((s) => s.trim().split('=')).find((p) => p[0] === n)?.[1];
+const userOf = (req) => {
+  const tk = cookie(req, 'sid'); if (!tk) return null;
+  return db.prepare('SELECT u.id,u.username,u.role FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=?').get(tk) || null;
+};
+const newSession = (res, uid, status, body) => {
+  const tk = crypto.randomBytes(24).toString('hex');
+  db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(tk, uid, Date.now());
+  json(res, status, body, { 'Set-Cookie': `sid=${tk}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${60 * 60 * 24 * 90}` });
+};
+
+const clean = (s, n = 200) => String(s ?? '').trim().slice(0, n);
+const rowRes = (r) => ({ ...r, tables: JSON.parse(r.tables || '[]'), arrived: !!r.arrived });
+function remember(name, phone) {
+  if (!name) return;
+  phone = phone || '';
+  db.prepare('INSERT INTO contacts(name,phone,count,last) VALUES(?,?,1,?) ON CONFLICT(name,phone) DO UPDATE SET count=count+1,last=excluded.last').run(name, phone, Date.now());
+}
+function resFields(b) {
+  const covers = Math.min(18, Math.max(1, parseInt(b.covers) || 1));
+  const tables = Array.isArray(b.tables) ? b.tables.map(String).slice(0, 10) : [];
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(b.date) || !/^\d{2}:\d{2}$/.test(b.time)) throw new Error('Date ou heure invalide');
+  return [b.date, b.time, JSON.stringify(tables), covers, clean(b.name, 80), clean(b.phone, 30), clean(b.notes, 500), b.arrived ? 1 : 0];
+}
+
+async function api(req, res, url) {
+  const p = url.pathname, m = req.method, me = userOf(req);
+  const need = (cond, msg = 'Connexion requise') => { if (!cond) { const e = new Error(msg); e.code = me ? 403 : 401; throw e; } };
+
+  if (p === '/api/me') return json(res, 200, { user: me });
+  if (p === '/api/login' && m === 'POST') {
+    const b = await readBody(req);
+    const u = db.prepare('SELECT * FROM users WHERE username=?').get(clean(b.username, 40));
+    if (!u || hash(String(b.password || ''), u.salt) !== u.hash) return json(res, 401, { error: 'Identifiants incorrects' });
+    return newSession(res, u.id, 200, { user: { id: u.id, username: u.username, role: u.role } });
+  }
+  if (p === '/api/register' && m === 'POST') {
+    const b = await readBody(req);
+    const un = clean(b.username, 40), pw = String(b.password || '');
+    if (un.length < 3 || pw.length < 4) return json(res, 400, { error: 'Identifiant 3 caractères min., mot de passe 4 min.' });
+    if (db.prepare('SELECT 1 FROM users WHERE username=?').get(un)) return json(res, 409, { error: 'Identifiant déjà pris' });
+    addUser(un, pw, 'user');
+    const u = db.prepare('SELECT id,username,role FROM users WHERE username=?').get(un);
+    return newSession(res, u.id, 201, { user: u });
+  }
+  if (p === '/api/logout' && m === 'POST') {
+    const tk = cookie(req, 'sid'); if (tk) db.prepare('DELETE FROM sessions WHERE token=?').run(tk);
+    return json(res, 200, { ok: true }, { 'Set-Cookie': 'sid=; Path=/; Max-Age=0' });
+  }
+  if (p === '/api/state' && m === 'GET') {
+    const date = url.searchParams.get('date') || '';
+    const rows = db.prepare('SELECT * FROM reservations WHERE date=? ORDER BY time,id').all(date).map(rowRes);
+    return json(res, 200, { name: getSet('name'), layout: getSet('layout'), reservations: rows, user: me });
+  }
+  if (p === '/api/layout' && m === 'PUT') {
+    need(me?.role === 'admin', 'Réservé à l’admin');
+    const b = await readBody(req);
+    if (!b.layout?.rooms) throw new Error('Plan invalide');
+    setSet('layout', b.layout); return json(res, 200, { ok: true });
+  }
+  if (p === '/api/settings' && m === 'PUT') {
+    need(me?.role === 'admin', 'Réservé à l’admin');
+    const b = await readBody(req);
+    if (clean(b.name, 60)) setSet('name', clean(b.name, 60));
+    return json(res, 200, { ok: true });
+  }
+  if (p === '/api/contacts' && m === 'GET') {
+    const q = clean(url.searchParams.get('q'), 40).toLowerCase();
+    const rows = db.prepare('SELECT name,phone,count FROM contacts ORDER BY count DESC,last DESC LIMIT 500').all();
+    return json(res, 200, { contacts: q ? rows.filter((r) => r.name.toLowerCase().includes(q) || r.phone.replace(/\s/g, '').includes(q.replace(/\s/g, ''))).slice(0, 8) : rows.slice(0, 8) });
+  }
+  if (p === '/api/reservations' && m === 'POST') {
+    need(me);
+    const b = await readBody(req); const f = resFields(b);
+    const r = db.prepare('INSERT INTO reservations(date,time,tables,covers,name,phone,notes,arrived,created_by,created) VALUES(?,?,?,?,?,?,?,?,?,?)').run(...f, me.username, Date.now());
+    remember(f[4], f[5]);
+    return json(res, 201, { id: Number(r.lastInsertRowid) });
+  }
+  const rm = p.match(/^\/api\/reservations\/(\d+)$/);
+  if (rm) {
+    need(me);
+    if (m === 'PUT') {
+      const b = await readBody(req); const f = resFields(b);
+      db.prepare('UPDATE reservations SET date=?,time=?,tables=?,covers=?,name=?,phone=?,notes=?,arrived=? WHERE id=?').run(...f, rm[1]);
+      remember(f[4], f[5]);
+      return json(res, 200, { ok: true });
+    }
+    if (m === 'DELETE') { db.prepare('DELETE FROM reservations WHERE id=?').run(rm[1]); return json(res, 200, { ok: true }); }
+  }
+  if (p === '/api/users' && m === 'GET') {
+    need(me?.role === 'admin', 'Réservé à l’admin');
+    return json(res, 200, { users: db.prepare('SELECT id,username,role FROM users ORDER BY username').all() });
+  }
+  const um = p.match(/^\/api\/users\/(\d+)$/);
+  if (um) {
+    need(me?.role === 'admin', 'Réservé à l’admin');
+    if (m === 'PUT') {
+      const b = await readBody(req);
+      if (b.role === 'admin' || b.role === 'user') db.prepare('UPDATE users SET role=? WHERE id=? AND id!=?').run(b.role, um[1], me.id);
+      if (b.password && String(b.password).length >= 4) {
+        const salt = crypto.randomBytes(16).toString('hex');
+        db.prepare('UPDATE users SET salt=?,hash=? WHERE id=?').run(salt, hash(String(b.password), salt), um[1]);
+      }
+      return json(res, 200, { ok: true });
+    }
+    if (m === 'DELETE' && Number(um[1]) !== me.id) {
+      db.prepare('DELETE FROM sessions WHERE user_id=?').run(um[1]);
+      db.prepare('DELETE FROM users WHERE id=?').run(um[1]);
+      return json(res, 200, { ok: true });
+    }
+  }
+  if (p === '/api/password' && m === 'PUT') {
+    need(me);
+    const b = await readBody(req);
+    const u = db.prepare('SELECT * FROM users WHERE id=?').get(me.id);
+    if (hash(String(b.old || ''), u.salt) !== u.hash || String(b.new || '').length < 4) return json(res, 400, { error: 'Ancien mot de passe faux ou nouveau trop court' });
+    const salt = crypto.randomBytes(16).toString('hex');
+    db.prepare('UPDATE users SET salt=?,hash=? WHERE id=?').run(salt, hash(String(b.new), salt), me.id);
+    return json(res, 200, { ok: true });
+  }
+  json(res, 404, { error: 'Introuvable' });
+}
+
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+http.createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url, 'http://x');
+    if (url.pathname.startsWith('/api/')) return await api(req, res, url);
+    let f = path.normalize(path.join(PUB, url.pathname === '/' ? 'index.html' : url.pathname));
+    if (!f.startsWith(PUB) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) f = path.join(PUB, 'index.html');
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+    fs.createReadStream(f).pipe(res);
+  } catch (e) {
+    json(res, e.code || 400, { error: e.message });
+  }
+}).listen(PORT, '0.0.0.0', () => console.log('Restomatic sur le port ' + PORT));
