@@ -397,18 +397,37 @@ function chairsHTML(it) {
 
 // Cadrage : en affichage normal, le plan est recadré sur ce qui est placé dans l'ensemble des salles : même cadre, même échelle, même taille pour toutes.
 // En mode éditeur, on garde toute la grille pour pouvoir placer n'importe où.
-function planBox(lay, edit, room) {
-  const full = { x0: 0, y0: 0, w: lay.cols, h: lay.rows };
+function contentBox(lay) {
   const its = lay.rooms.flatMap((r) => r.items); // toutes les salles : même cadre et même échelle partout
-  if (edit || !its.length) return full;
-  const pad = 0.8; // chaises, tabourets agrandis
-  let x0 = Math.min(...its.map((i) => i.x)) - pad, x1 = Math.max(...its.map((i) => i.x + i.w)) + pad;
-  let y0 = Math.min(...its.map((i) => i.y)) - pad, y1 = Math.max(...its.map((i) => i.y + i.h)) + pad;
-  x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(lay.cols, x1); y1 = Math.min(lay.rows, y1);
-  if (x1 - x0 < 8) { const m = (x0 + x1) / 2; x0 = Math.max(0, m - 4); x1 = Math.min(lay.cols, x0 + 8); }
-  if (y1 - y0 < 6) { const m = (y0 + y1) / 2; y0 = Math.max(0, m - 3); y1 = Math.min(lay.rows, y0 + 6); }
+  if (!its.length) return { x0: 0, y0: 0, w: lay.cols, h: lay.rows };
+  const pad = 0.8; // chaises, tabourets agrandis ; valeurs entières pour rester alignées sur la grille
+  let x0 = Math.max(0, Math.floor(Math.min(...its.map((i) => i.x)) - pad)), x1 = Math.min(lay.cols, Math.ceil(Math.max(...its.map((i) => i.x + i.w)) + pad));
+  let y0 = Math.max(0, Math.floor(Math.min(...its.map((i) => i.y)) - pad)), y1 = Math.min(lay.rows, Math.ceil(Math.max(...its.map((i) => i.y + i.h)) + pad));
+  if (x1 - x0 < 8) { x0 = Math.max(0, Math.min(x0, lay.cols - 8)); x1 = Math.min(lay.cols, x0 + 8); }
+  if (y1 - y0 < 6) { y0 = Math.max(0, Math.min(y0, lay.rows - 6)); y1 = Math.min(lay.rows, y0 + 6); }
   return { x0, y0, w: x1 - x0, h: y1 - y0 };
 }
+// Affichage normal : cadre calculé sur le contenu. Éditeur : MÊME cadre (donc même échelle), figé pendant l'édition
+// pour que le plan ne se redimensionne pas quand on déplace un élément ; il s'agrandit seulement via « Zone visible ».
+function planBox(lay, edit) {
+  if (!edit) return contentBox(lay);
+  if (!S.frame) S.frame = contentBox(lay);
+  const its = lay.rooms.flatMap((r) => r.items), f = S.frame;
+  if (its.length) { // le cadre englobe toujours tout ce qui est placé (import, restauration…)
+    const x1 = Math.max(f.x0 + f.w, ...its.map((i) => i.x + i.w)), y1 = Math.max(f.y0 + f.h, ...its.map((i) => i.y + i.h));
+    f.x0 = Math.min(f.x0, ...its.map((i) => i.x)); f.y0 = Math.min(f.y0, ...its.map((i) => i.y)); f.w = x1 - f.x0; f.h = y1 - f.y0;
+  }
+  return f;
+}
+function adjustFrame(f, lay, horiz, grow) {
+  const its = lay.rooms.flatMap((r) => r.items);
+  const lo = (k) => (its.length ? Math.min(...its.map((i) => i[k])) : 0), hi = (k, s) => (its.length ? Math.max(...its.map((i) => i[k] + i[s])) : 0);
+  const [a, s, mn, mx, minSize] = horiz ? ['x0', 'w', lo('x'), hi('x', 'w'), 8] : ['y0', 'h', lo('y'), hi('y', 'h'), 6];
+  if (grow) { if (f[a] + f[s] + 2 <= 60) f[s] += 2; else if (f[a] >= 2) { f[a] -= 2; f[s] += 2; } }
+  else if (f[s] - 2 >= minSize) { if (f[a] + f[s] - 2 >= mx) f[s] -= 2; else if (f[a] + 2 <= mn) { f[a] += 2; f[s] -= 2; } }
+  if (horiz) lay.cols = Math.max(lay.cols, f.x0 + f.w); else lay.rows = Math.max(lay.rows, f.y0 + f.h);
+}
+const clampIn = (f, it, x, y) => [Math.min(f.x0 + f.w - it.w, Math.max(f.x0, x)), Math.min(f.y0 + f.h - it.h, Math.max(f.y0, y))];
 const itemStyle = (it, b) => `left:${(it.x - b.x0) / b.w * 100}%;top:${(it.y - b.y0) / b.h * 100}%;width:${it.w / b.w * 100}%;height:${it.h / b.h * 100}%`;
 function itemHTML(it, bx) {
   const lay = curLayout();
@@ -485,7 +504,7 @@ function timelineHTML() {
 }
 
 function editorHTML(room) {
-  const lay = S.draft;
+  const lay = S.draft, fr = planBox(lay, true);
   const it = room.items.find((i) => i.id === S.sel);
   return `<div class="edpanel">
     <div class="edrow"><button class="btn sm grow" id="eCancel">${ic('x', 16)} Annuler</button><button class="btn sm pri grow" id="eSave">${ic('check', 16)} Enregistrer</button></div>
@@ -499,8 +518,8 @@ function editorHTML(room) {
       : '<span class="mut">Touchez un élément pour le modifier, glissez-le pour le déplacer.</span>'}</div>
     <details class="more" ${S.more ? 'open' : ''}><summary>Plus d’options</summary>
       <div class="edrow"><label class="inl grow">Pièce<input id="rName" value="${esc(room.name)}"></label></div>
-      <div class="edrow"><span class="step">Plan, largeur <button class="btn sm" data-g="c-">${ic('minus', 16)}</button><b>${lay.cols}</b><button class="btn sm" data-g="c+">${ic('plus', 16)}</button></span>
-        <span class="step">hauteur <button class="btn sm" data-g="r-">${ic('minus', 16)}</button><b>${lay.rows}</b><button class="btn sm" data-g="r+">${ic('plus', 16)}</button></span></div>
+      <div class="edrow"><span class="step">Zone visible, largeur <button class="btn sm" data-g="c-">${ic('minus', 16)}</button><b>${fr.w}</b><button class="btn sm" data-g="c+">${ic('plus', 16)}</button></span>
+        <span class="step">hauteur <button class="btn sm" data-g="r-">${ic('minus', 16)}</button><b>${fr.h}</b><button class="btn sm" data-g="r+">${ic('plus', 16)}</button></span></div>
       <div class="edrow"><button class="btn sm grow" id="eHist">${ic('history', 16)} Versions</button><button class="btn sm grow" id="eExp">${ic('download', 16)} Export</button><button class="btn sm grow" id="eImp">${ic('upload', 16)} Import</button><input type="file" id="eFile" accept=".json" hidden></div>
     </details></div>`;
 }
@@ -518,7 +537,7 @@ function bind() {
     const t = sl.reduce((a, b) => (Math.abs(mins(b) - m) < Math.abs(mins(a) - m) ? b : a));
     resModal({ time: t, tables: tr.dataset.tbl ? [tr.dataset.tbl] : [] });
   }));
-  if ($('#bEdit')) $('#bEdit').onclick = () => { if (S.edit) return; S.edit = true; S.draft = JSON.parse(JSON.stringify(S.layout)); S.sel = null; render(); };
+  if ($('#bEdit')) $('#bEdit').onclick = () => { if (S.edit) return; S.edit = true; S.draft = JSON.parse(JSON.stringify(S.layout)); S.frame = null; S.sel = null; render(); };
   document.querySelectorAll('[data-sp]').forEach((b) => (b.onclick = () => { S.stat.period = b.dataset.sp; S.stat.rows = []; loadStats(); }));
   if ($('#stPrev')) { $('#stPrev').onclick = () => { S.stat.anchor = shiftAnchor(S.stat.period, S.stat.anchor, -1); S.stat.rows = []; loadStats(); }; $('#stNext').onclick = () => { S.stat.anchor = shiftAnchor(S.stat.period, S.stat.anchor, 1); S.stat.rows = []; loadStats(); }; $('#stRef').onclick = () => loadStats(true); }
   const go = (n) => { S.date = iso(new Date(parseISO(S.date).getTime() + n * 864e5 + 36e5)); load(); };
@@ -549,18 +568,14 @@ function bindEditor() {
   const room = S.draft.rooms[S.room], plan = $('#plan');
   $('#eExp').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S.draft, null, 1)], { type: 'application/json' })); a.download = 'plan-' + iso(new Date()) + '.json'; a.click(); };
   $('#eImp').onclick = () => $('#eFile').click();
-  $('#eFile').onchange = async (e) => { try { const j = JSON.parse(await e.target.files[0].text()); if (!j.rooms || !j.cols) throw 0; S.draft = j; S.room = 0; S.sel = null; render(); toast('Plan importé : pensez à enregistrer'); } catch { toast('Fichier invalide'); } };
+  $('#eFile').onchange = async (e) => { try { const j = JSON.parse(await e.target.files[0].text()); if (!j.rooms || !j.cols) throw 0; S.draft = j; S.frame = null; S.room = 0; S.sel = null; render(); toast('Plan importé : pensez à enregistrer'); } catch { toast('Fichier invalide'); } };
   $('#eHist').onclick = async () => {
     const { versions } = await api('/layout/versions');
     const m = modal(`<h2>Versions précédentes</h2><p class="mut">Une version est sauvegardée à chaque enregistrement du plan.</p>${versions.map((v) => `<div class="card" style="margin-bottom:6px"><div class="grow">${new Date(v.created).toLocaleString('fr-FR')} <span class="mut">${esc(v.by)}</span></div><button class="btn sm" data-v="${v.id}">Restaurer</button></div>`).join('') || '<div class="mut">Aucune version.</div>'}<button class="btn" id="vX" style="width:100%;margin-top:8px">Fermer</button>`);
     $('#vX').onclick = closeModal;
     m.querySelectorAll('[data-v]').forEach((b) => (b.onclick = async () => { if (!confirm('Restaurer cette version du plan ?')) return; await api('/layout/versions', 'POST', { id: +b.dataset.v }); closeModal(); S.edit = false; S.draft = null; toast('Plan restauré'); load(); }));
   };
-  document.querySelectorAll('[data-g]').forEach((b) => (b.onclick = () => {
-    const k = b.dataset.g[0] === 'c' ? 'cols' : 'rows', d = b.dataset.g[1] === '+' ? 2 : -2;
-    const need = Math.max(...S.draft.rooms.flatMap((r) => r.items.map((i) => (k === 'cols' ? i.x + i.w : i.y + i.h))));
-    S.draft[k] = Math.min(60, Math.max(need, 10, S.draft[k] + d)); render();
-  }));
+  document.querySelectorAll('[data-g]').forEach((b) => (b.onclick = () => { adjustFrame(planBox(S.draft, true), S.draft, b.dataset.g[0] === 'c', b.dataset.g[1] === '+'); render(); }));
   const mo = document.querySelector('details.more'); if (mo) mo.ontoggle = () => (S.more = mo.open);
   $('#rName').oninput = (e) => (room.name = e.target.value);
   $('#eCancel').onclick = () => { S.edit = false; S.draft = null; render(); };
@@ -573,12 +588,12 @@ function bindEditor() {
   const nextNum = () => { const all = S.draft.rooms.flatMap((r) => r.items.map((i) => +i.number)).filter((n) => n > 0); return String(Math.max(0, ...all) + 1); };
   const nid = () => Math.max(0, ...S.draft.rooms.flatMap((r) => r.items.map((i) => i.id))) + 1;
   const add = (o) => {
-    const { cols, rows } = S.draft, cx = (cols - o.w) / 2, cy = (rows - o.h) / 2;
+    const f = planBox(S.draft, true), cx = f.x0 + (f.w - o.w) / 2, cy = f.y0 + (f.h - o.h) / 2;
     const free = (x, y) => !room.items.some((i) => x < i.x + i.w && x + o.w > i.x && y < i.y + i.h && y + o.h > i.y);
     const spots = [];
-    for (let y = 0; y <= rows - o.h; y++) for (let x = 0; x <= cols - o.w; x++) spots.push([x, y, (x - cx) ** 2 + (y - cy) ** 2]);
+    for (let y = f.y0; y <= f.y0 + f.h - o.h; y++) for (let x = f.x0; x <= f.x0 + f.w - o.w; x++) spots.push([x, y, (x - cx) ** 2 + (y - cy) ** 2]);
     spots.sort((a, b) => a[2] - b[2]);
-    const [x, y] = (spots.find((s) => free(s[0], s[1])) || spots[0] || [0, 0]);
+    const [x, y] = (spots.find((s) => free(s[0], s[1])) || spots[0] || [f.x0, f.y0]);
     const it = { id: nid(), x, y, ...o }; room.items.push(it); S.sel = it.id; render();
   };
   const nextStool = () => { const ns = S.draft.rooms.flatMap((r) => r.items.map((i) => /^b\d+$/i.test(i.number) ? +i.number.slice(1) : 0)); return 'b' + (Math.max(0, ...ns) + 1); };
@@ -592,28 +607,22 @@ function bindEditor() {
     $('#iNum').oninput = (e) => { it.number = e.target.value; plan.querySelector(`[data-id="${it.id}"] span`).textContent = it.number; };
     if ($('#iSeats')) $('#iSeats').oninput = (e) => (it.seats = Math.min(18, Math.max(1, +e.target.value || 0)) || undefined);
     if ($('#iShape')) $('#iShape').onclick = () => { it.shape = it.shape === 'round' ? undefined : 'round'; render(); };
-    $('#iRot').onclick = () => { [it.w, it.h] = [it.h, it.w]; it.x = Math.min(it.x, S.draft.cols - it.w); it.y = Math.min(it.y, S.draft.rows - it.h); render(); };
+    $('#iRot').onclick = () => { [it.w, it.h] = [it.h, it.w]; [it.x, it.y] = clampIn(planBox(S.draft, true), it, it.x, it.y); render(); };
     $('#iDel').onclick = () => { room.items = room.items.filter((i) => i !== it); S.sel = null; render(); };
     document.querySelectorAll('[data-sz]').forEach((b) => (b.onclick = () => {
-      const [k, s] = [b.dataset.sz[0], b.dataset.sz[1]], max = k === 'w' ? S.draft.cols : S.draft.rows;
-      it[k] = Math.min(max, Math.max(1, it[k] + (s === '+' ? 1 : -1))); it.x = Math.min(it.x, S.draft.cols - it.w); it.y = Math.min(it.y, S.draft.rows - it.h); render();
+      const f = planBox(S.draft, true), [k, s] = [b.dataset.sz[0], b.dataset.sz[1]], max = k === 'w' ? f.w : f.h;
+      it[k] = Math.min(max, Math.max(1, it[k] + (s === '+' ? 1 : -1))); [it.x, it.y] = clampIn(f, it, it.x, it.y); render();
     }));
   }
   plan.querySelectorAll('.it').forEach((el) => {
     const m = room.items.find((i) => i.id == el.dataset.id);
     el.onpointerdown = (ev) => {
       ev.preventDefault(); el.setPointerCapture(ev.pointerId);
-      const T = tall(), r = plan.getBoundingClientRect();
-      const cw = r.width / (T ? S.draft.rows : S.draft.cols), ch = r.height / (T ? S.draft.cols : S.draft.rows);
+      const f = planBox(S.draft, true), r = plan.getBoundingClientRect(), cw = r.width / f.w, ch = r.height / f.h;
       const sx = ev.clientX, sy = ev.clientY, ox = m.x, oy = m.y; let moved = false;
       el.onpointermove = (e) => {
-        const ddx = Math.round((e.clientX - sx) / cw), ddy = Math.round((e.clientY - sy) / ch);
-        const nx = Math.min(S.draft.cols - m.w, Math.max(0, ox + (T ? ddy : ddx)));
-        const ny = Math.min(S.draft.rows - m.h, Math.max(0, oy + (T ? ddx : ddy)));
-        if (nx !== m.x || ny !== m.y) {
-          moved = true; m.x = nx; m.y = ny;
-          el.style.left = (T ? ny / S.draft.rows : nx / S.draft.cols) * 100 + '%'; el.style.top = (T ? nx / S.draft.cols : ny / S.draft.rows) * 100 + '%';
-        }
+        const [nx, ny] = clampIn(f, m, ox + Math.round((e.clientX - sx) / cw), oy + Math.round((e.clientY - sy) / ch));
+        if (nx !== m.x || ny !== m.y) { moved = true; m.x = nx; m.y = ny; el.style.left = (nx - f.x0) / f.w * 100 + '%'; el.style.top = (ny - f.y0) / f.h * 100 + '%'; }
       };
       el.onpointerup = () => { el.onpointermove = el.onpointerup = null; if (!moved || S.sel !== m.id) { S.sel = m.id; render(); } };
     };
