@@ -61,11 +61,64 @@ async function api(path, method = 'GET', body) {
   const r = await fetch((window.API_BASE || '') + '/api' + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
   const j = await r.json().catch(() => ({}));
   try { if (j.token) localStorage.setItem('tok', j.token); if (path === '/logout') localStorage.removeItem('tok'); } catch {}
+  if (r.status === 401 && path !== '/login') onUnauth();
   if (!r.ok) throw Object.assign(new Error(j.error || 'Erreur'), { status: r.status });
   return j;
 }
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), 2500); }
 const tall = () => false; // plan toujours dans son sens normal, réduit pour tenir dans l'écran
+
+// ---------- Droits et écran de connexion ----------
+const can = (k) => !!S.me?.perms?.[k];
+const VIEW_PERM = { plan: 'view_plan', list: 'view_list', timeline: 'view_timeline', stats: 'view_stats' };
+const allowedViews = () => Object.keys(VIEW_PERM).filter((v) => can(VIEW_PERM[v]));
+function ensureView() { const a = allowedViews(); if (a.length && !a.includes(S.view)) S.view = a[0]; }
+function onUnauth() {
+  S.me = null; S.res = []; S.edit = false; S.draft = null; S.sig = '';
+  try { localStorage.removeItem('tok'); } catch {}
+  renderLogin();
+}
+async function renderLogin() {
+  if (S.loginShown) return;
+  S.loginShown = true;
+  const o = document.querySelector('#overlay'); if (o) { o.hidden = true; o.innerHTML = ''; }
+  const d = document.querySelector('#drawer'); if (d) { d.hidden = true; d.innerHTML = ''; }
+  document.getElementById('app').classList.remove('edit');
+  document.getElementById('app').innerHTML = `<div class="login"><form id="lF" class="lcard" autocomplete="on">
+    <div class="lbrand">${ic('layout', 30)}</div><h1 id="lName">${esc(S.name || 'Réservations')}</h1>
+    <p class="mut" style="margin:0 0 14px">Accès réservé à l’équipe</p>
+    <input id="lU" name="username" placeholder="Identifiant" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false">
+    <div class="row" style="flex-wrap:nowrap;margin-top:8px"><input id="lP" name="password" type="password" placeholder="Mot de passe" autocomplete="current-password" style="flex:1"><button type="button" class="btn" id="lEye" aria-label="Afficher le mot de passe">${ic('eye')}</button></div>
+    <div class="err" id="lE"></div>
+    <button type="submit" class="btn pri" style="width:100%;margin-top:12px" id="lGo">Se connecter</button>
+    <p class="mut" style="font-size:.8rem;margin:14px 0 0">Les comptes sont créés par l’administrateur du restaurant.</p></form></div>`;
+  api('/public').then((j) => { S.name = j.name; document.title = j.name; const h = document.getElementById('lName'); if (h) h.textContent = j.name; }).catch(() => {});
+  document.getElementById('lEye').onclick = () => { const i = document.getElementById('lP'); i.type = i.type === 'password' ? 'text' : 'password'; i.focus(); };
+  document.getElementById('lF').onsubmit = async (e) => {
+    e.preventDefault();
+    const pw = document.getElementById('lP').value;
+    document.getElementById('lGo').disabled = true;
+    try { await api('/login', 'POST', { username: document.getElementById('lU').value, password: pw }); S._lp = pw; S.loginShown = false; S.pwForce = false; await load(); }
+    catch (er) { document.getElementById('lE').textContent = er.message; document.getElementById('lGo').disabled = false; }
+  };
+  document.getElementById('lU').focus();
+}
+function forcePwModal() {
+  S.pwForce = true;
+  modal(`<h2>Choisissez votre mot de passe</h2><p class="mut">Votre mot de passe actuel est provisoire. Choisissez-en un nouveau pour continuer.</p>
+    <label>Mot de passe actuel</label><input id="fO" type="password" value="${esc(S._lp || '')}" autocomplete="current-password">
+    <label>Nouveau mot de passe (6 caractères minimum)</label><input id="fN" type="password" autocomplete="new-password">
+    <label>Confirmer</label><input id="fC" type="password" autocomplete="new-password"><div class="err" id="fE"></div>
+    <div class="row" style="margin-top:12px"><button class="btn pri grow" id="fS">Enregistrer</button><button class="btn" id="fL">Déconnexion</button></div>`);
+  $('#overlay').onclick = null; // fenêtre non fermable tant que le mot de passe n'est pas changé
+  $('#fS').onclick = async () => {
+    if ($('#fN').value !== $('#fC').value) return ($('#fE').textContent = 'Les deux mots de passe sont différents');
+    try { await api('/password', 'PUT', { old: $('#fO').value, new: $('#fN').value }); S._lp = ''; S.pwForce = false; if (S.me) S.me.must_change = false; closeModal(); toast('Mot de passe enregistré'); }
+    catch (e) { $('#fE').textContent = e.message; }
+  };
+  $('#fL').onclick = async () => { await api('/logout', 'POST').catch(() => {}); S.pwForce = false; onUnauth(); };
+}
+
 const isAdmin = () => S.me?.role === 'admin';
 
 function setView(v) {
@@ -76,7 +129,7 @@ function setView(v) {
 function closeDrawer() { const d = $('#drawer'); d.classList.remove('open'); setTimeout(() => { d.hidden = true; d.innerHTML = ''; }, 200); }
 function openDrawer() {
   const d = $('#drawer'); d.hidden = false;
-  const items = [['plan', 'Floor Plan', 'layout'], ['list', 'Liste', 'list'], ['timeline', 'Timeline', 'gantt'], ['stats', 'Statistiques', 'chart']];
+  const items = [['plan', 'Floor Plan', 'layout'], ['list', 'Liste', 'list'], ['timeline', 'Timeline', 'gantt'], ['stats', 'Statistiques', 'chart']].filter(([k]) => can(VIEW_PERM[k]));
   d.innerHTML = `<div class="dback"></div><nav class="dnav"><div class="dtitle">${esc(S.name)}</div>${items.map(([k, n, i]) => `<button class="ditem ${S.view === k ? 'on' : ''}" data-v="${k}">${ic(i, 20)} ${n}</button>`).join('')}</nav>`;
   requestAnimationFrame(() => d.classList.add('open'));
   d.querySelector('.dback').onclick = closeDrawer;
@@ -92,14 +145,15 @@ async function load(quiet) {
   if (S.edit && quiet) return;
   try {
     const j = await api('/state?date=' + S.date);
-    S.me = j.user; S.name = j.name; S.layout = j.layout; S.res = j.reservations;
+    S.me = j.user; S.name = j.name; S.layout = j.layout; S.res = j.reservations; S.loginShown = false; ensureView();
     document.title = S.name + ' – Réservations';
     if (S.room >= S.layout.rooms.length) S.room = 0;
-    const sig = JSON.stringify([j.reservations, j.layout, j.name, j.user?.id, S.date, Math.floor(Date.now() / 60000)]);
+    const sig = JSON.stringify([j.reservations, j.layout, j.name, j.user, S.date, Math.floor(Date.now() / 60000)]);
     if (quiet && sig === S.sig) return;
     S.sig = sig;
     if (!(quiet && $('#overlay').hidden === false)) render();
-  } catch (e) { if (!quiet) toast(e.message); }
+    if (S.me.must_change && !S.pwForce) forcePwModal();
+  } catch (e) { if (e.status !== 401 && !quiet) toast(e.message); }
 }
 
 // ---------- rendering ----------
@@ -205,13 +259,14 @@ function planHTML(open, lay, room, list) {
 }
 
 function render() {
+  if (!S.me) return renderLogin();
   const lay = curLayout(), room = lay.rooms[S.room], d = parseISO(S.date);
   const open = svcOpen(S.date, S.svc), list = svcRes();
   // conserver le défilement entre deux rafraîchissements
   const key = S.view + S.svc + S.date, same = key === S.lastKey;
   const tw = $('.tlwrap'), keep = { x: tw?.scrollLeft, y: tw?.scrollTop, l: [...document.querySelectorAll('.lbody')].map((e) => e.scrollTop) };
   S.lastKey = key;
-  const body = S.view === 'stats' ? statsHTML() : !open ? '' : S.view === 'list' ? listHTML() : S.view === 'timeline' ? timelineHTML() : planHTML(open, lay, room, list);
+  const body = !allowedViews().length ? '<div class="closed">Aucun accès pour le moment.<br>Demandez des droits à l’administrateur.</div>' : S.view === 'stats' ? statsHTML() : !open ? '' : S.view === 'list' ? listHTML() : S.view === 'timeline' ? timelineHTML() : planHTML(open, lay, room, list);
   $('#app').innerHTML = `
   <header>
     <div class="row hrow"><button class="btn sm" id="bMenu" aria-label="Menu">${ic('menu', 22)}</button><span class="grow"></span>
@@ -228,7 +283,7 @@ function render() {
     ${S.view !== 'stats' && !open ? `<div class="closed">${d.getDay() === 0 ? 'Fermé le dimanche' : 'Pas de service le samedi midi'}</div>` : ''}
     ${body}
   </main>
-  ${open && !S.edit && S.view !== 'stats' ? `<div class="bar"><input id="quick" placeholder="Saisie rapide : Dupont 4 20h30 0612345678" enterkeyhint="go" autocomplete="off"><button class="btn pri" id="bQuick">${ic("plus")}</button></div>` : ''}`;
+  ${open && !S.edit && S.view !== 'stats' && can('create') && allowedViews().length ? `<div class="bar"><input id="quick" placeholder="Saisie rapide : Dupont 4 20h30 0612345678" enterkeyhint="go" autocomplete="off"><button class="btn pri" id="bQuick">${ic("plus")}</button></div>` : ''}`;
   $('#app').classList.toggle('edit', S.edit);
   const tw2 = $('.tlwrap');
   if (tw2) {
@@ -302,7 +357,7 @@ function rowHTML(r, k) {
   if (k === 'finished' && r.seated_at) { time = fmtT(clock(r.seated_at)); if (r.finished_at) extra = `<span class="dur">${fmtDur(Math.max(0, Math.round((r.finished_at - r.seated_at) / 60000)))}</span>`; }
   const act = k === 'res' ? ['seated', 'Installer', 'armchair'] : k === 'seated' ? ['finished', 'Terminer', 'flag'] : ['seated', 'Rouvrir', 'undo'];
   const tb = r.tables.length ? esc(r.tables[0]) + (r.tables.length > 1 ? `<small>+${r.tables.length - 1}</small>` : '') : '—';
-  return `<div class="lrow ${k}" data-res="${r.id}"><button class="lact" data-st="${r.id}:${act[0]}" aria-label="${act[1]}">${ic(act[2], 20)}<span>${act[1]}</span></button>
+  return `<div class="lrow ${k}" data-res="${r.id}">${can('status') ? `<button class="lact" data-st="${r.id}:${act[0]}" aria-label="${act[1]}">${ic(act[2], 20)}<span>${act[1]}</span></button>` : ''}
     <div class="lmid"><div class="l1"><b class="cv">${r.covers}</b><span>${time}</span>${extra}</div><div class="l2">${esc(r.name) || '—'}</div>${r.notes ? `<div class="l3">${esc(r.notes)}</div>` : ''}</div>
     <div class="lbadge">${tb}</div></div>`;
 }
@@ -381,7 +436,7 @@ function bind() {
   document.querySelectorAll('[data-st]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); const [id, st] = b.dataset.st.split(':'); setStatus(+id, st); }));
   document.querySelectorAll('.tltrack[data-tbl]').forEach((tr) => (tr.onclick = (e) => {
     if (e.target.closest('.tlb')) return;
-    if (!S.me) return authModal();
+    if (!can('create')) return;
     const sl = slots(S.svc), m = TL[S.svc][0] + (e.clientX - tr.getBoundingClientRect().left) / TL.pxm;
     const t = sl.reduce((a, b) => (Math.abs(mins(b) - m) < Math.abs(mins(a) - m) ? b : a));
     resModal({ time: t, tables: tr.dataset.tbl ? [tr.dataset.tbl] : [] });
@@ -397,7 +452,7 @@ function bind() {
   }
   document.querySelectorAll('[data-svc]').forEach((b) => (b.onclick = () => { S.svc = b.dataset.svc; render(); }));
   document.querySelectorAll('[data-room]').forEach((b) => (b.onclick = () => { S.room = +b.dataset.room; S.sel = null; render(); }));
-  document.querySelectorAll('[data-res]').forEach((b) => (b.onclick = () => resModal(S.res.find((r) => r.id == b.dataset.res))));
+  document.querySelectorAll('[data-res]').forEach((b) => (b.onclick = () => { if (can('edit')) resModal(S.res.find((r) => r.id == b.dataset.res)); }));
   if ($('#bPrint')) $('#bPrint').onclick = () => window.print();
   if ($('#quick')) {
     const q = () => { const v = $('#quick').value.trim(); quickEntry(v); };
@@ -499,23 +554,51 @@ function setHL(nums) {
 }
 function closeModal() { $('#overlay').hidden = true; $('#overlay').innerHTML = ''; setHL([]); }
 
-function authModal(mode = 'login') {
-  const m = modal(`<h2>${mode === 'login' ? 'Connexion' : 'Créer un compte'}</h2>
-    <p class="mut">Pour modifier les réservations il faut un compte.</p>
-    <form id="aF" autocomplete="on">
-    <label>Identifiant</label><input id="aU" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false">
-    <label>Mot de passe</label><div class="row" style="flex-wrap:nowrap"><input id="aP" name="password" type="password" autocomplete="${mode === 'login' ? 'current-password' : 'new-password'}" style="flex:1"><button type="button" class="btn" id="aEye" aria-label="Afficher le mot de passe">${ic("eye")}</button></div>
-    <div class="err" id="aE"></div>
-    <div class="row" style="margin-top:14px"><button type="submit" class="btn pri grow" id="aGo">${mode === 'login' ? 'Se connecter' : 'Créer mon compte'}</button><button type="button" class="btn" id="aSw">${mode === 'login' ? 'Créer un compte' : 'J’ai un compte'}</button></div></form>`);
-  $('#aF').onsubmit = async (e) => {
-    e.preventDefault();
-    try { await api(mode === 'login' ? '/login' : '/register', 'POST', { username: $('#aU').value, password: $('#aP').value }); closeModal(); load(); }
-    catch (er) { $('#aE').textContent = er.message; }
+function authModal() { onUnauth(); }
+
+// ---------- Droits (cases à cocher) ----------
+const PERM_DEFS = [
+  ['Ce que la personne peut voir', [['view_plan', 'Plan de salle'], ['view_list', 'Liste des réservations'], ['view_timeline', 'Timeline'], ['view_stats', 'Statistiques'], ['view_phones', 'Numéros de téléphone des clients']]],
+  ['Ce que la personne peut faire', [['create', 'Créer des réservations'], ['edit', 'Modifier les réservations'], ['status', 'Installer / terminer un client'], ['delete', 'Supprimer des réservations']]],
+];
+const PRESETS = [
+  ['Hôte(sse)', { view_plan: 1, view_list: 1, view_timeline: 1, view_phones: 1, create: 1, edit: 1, status: 1 }],
+  ['Serveur', { view_plan: 1, view_list: 1, view_timeline: 1, status: 1 }],
+  ['Lecture seule', { view_plan: 1, view_list: 1, view_timeline: 1 }],
+  ['Plan seul', { view_plan: 1 }],
+];
+const permsHTML = (p) => PRESETS.length ? `<div class="chips" style="margin:2px 0 6px">${PRESETS.map(([n], i) => `<button type="button" class="chip" data-pre="${i}">${n}</button>`).join('')}</div>` +
+  PERM_DEFS.map(([g, list]) => `<div class="pgroup">${g}</div>${list.map(([k, n]) => `<label class="perm"><input type="checkbox" data-pk="${k}" ${p[k] ? 'checked' : ''}><span>${n}</span></label>`).join('')}`).join('') : '';
+const readPerms = (root) => Object.fromEntries([...root.querySelectorAll('[data-pk]')].map((i) => [i.dataset.pk, i.checked]));
+const bindPresets = (root) => root.querySelectorAll('[data-pre]').forEach((b) => (b.onclick = () => { const p = PRESETS[+b.dataset.pre][1]; root.querySelectorAll('[data-pk]').forEach((i) => (i.checked = !!p[i.dataset.pk])); }));
+const genPw = () => { const a = 'abcdefghjkmnpqrstuvwxyz23456789'; return Array.from({ length: 8 }, () => a[Math.floor(Math.random() * a.length)]).join(''); };
+
+function createUserModal() {
+  const m = modal(`<div class="row" style="flex-wrap:nowrap"><h2 class="grow">Nouveau compte</h2><button class="btn sm" id="cX" aria-label="Fermer">${ic('x')}</button></div>
+    <label>Identifiant</label><input id="cU" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="ex. marie">
+    <label>Mot de passe provisoire</label><div class="row" style="flex-wrap:nowrap"><input id="cP" value="${genPw()}" autocomplete="off" autocapitalize="none" style="flex:1"><button class="btn sm" id="cG" type="button" title="Générer">${ic('refresh', 18)}</button></div>
+    <p class="mut" style="font-size:.78rem;margin:4px 0 0">La personne devra choisir son propre mot de passe à sa première connexion. Notez celui-ci pour le lui donner.</p>
+    <label class="perm" style="margin-top:12px"><input type="checkbox" id="cA"><span><b>Administrateur</b> : tous les droits, gère le plan et les comptes</span></label>
+    <div id="cPerms">${permsHTML(PRESETS[0][1])}</div><div class="err" id="cE"></div>
+    <div class="row" style="margin-top:12px"><button class="btn pri grow" id="cS">Créer le compte</button></div>`);
+  bindPresets(m);
+  $('#cX').onclick = () => settingsModal();
+  $('#cG').onclick = () => ($('#cP').value = genPw());
+  $('#cA').onchange = () => ($('#cPerms').style.display = $('#cA').checked ? 'none' : '');
+  $('#cS').onclick = async () => {
+    try { await api('/users', 'POST', { username: $('#cU').value, password: $('#cP').value, role: $('#cA').checked ? 'admin' : 'user', perms: readPerms(m) }); toast('Compte créé'); settingsModal(); }
+    catch (e) { $('#cE').textContent = e.message; }
   };
-  $('#aEye').onclick = () => { const i = $('#aP'); i.type = i.type === 'password' ? 'text' : 'password'; i.focus(); };
-  $('#aSw').onclick = () => authModal(mode === 'login' ? 'register' : 'login');
-  $('#aU').focus();
 }
+function rightsModal(u) {
+  const m = modal(`<div class="row" style="flex-wrap:nowrap"><h2 class="grow">Droits de ${esc(u.username)}</h2><button class="btn sm" id="rtX" aria-label="Fermer">${ic('x')}</button></div>
+    ${u.role === 'admin' ? '<p class="mut">Cette personne est administrateur : elle a tous les droits. Utilisez « Retirer admin » pour lui donner des droits limités.</p>' : permsHTML(u.perms)}
+    <div class="err" id="rtE"></div><div class="row" style="margin-top:12px">${u.role === 'admin' ? '' : '<button class="btn pri grow" id="rtS">Enregistrer</button>'}<button class="btn" id="rtB">Retour</button></div>`);
+  bindPresets(m);
+  $('#rtX').onclick = $('#rtB').onclick = () => settingsModal();
+  if ($('#rtS')) $('#rtS').onclick = async () => { try { await api('/users/' + u.id, 'PUT', { perms: readPerms(m) }); toast('Droits enregistrés'); settingsModal(); } catch (e) { $('#rtE').textContent = e.message; } };
+}
+
 async function settingsModal() {
   let users = [];
   if (isAdmin()) { try { users = (await api('/users')).users; } catch { /* ignoré */ } }
@@ -527,21 +610,23 @@ async function settingsModal() {
     : `<div class="sect"><p class="mut" style="margin:0 0 8px">Connectez-vous pour modifier les réservations.</p><div class="row"><button class="btn pri grow" id="sLogin">Se connecter</button><button class="btn grow" id="sReg">Créer un compte</button></div></div>`;
   const admin = isAdmin() ? `<h3>Restaurant</h3><div class="sect"><label style="margin-top:0">Nom affiché dans l’application</label>
       <div class="row" style="flex-wrap:nowrap"><input id="sN" value="${esc(S.name)}" style="flex:1"><button class="btn" id="sS">Enregistrer</button></div></div>
-    <h3>Équipe et accès</h3><div class="sect"><p class="mut" style="margin:0 0 8px;font-size:.85rem">Un collègue crée son compte depuis ce menu (« Créer un compte »), puis il apparaît ici. Vous pouvez alors le passer admin, changer son mot de passe ou supprimer son accès.</p>
+    <h3>Équipe et accès</h3><div class="sect"><p class="mut" style="margin:0 0 8px;font-size:.85rem">Personne ne peut créer de compte soi-même : c’est vous qui ajoutez chaque personne et qui cochez ce qu’elle a le droit de voir et de faire.</p>
       ${users.map((u) => `<div class="urow"><div class="uhead"><span class="uav">${esc((u.username[0] || '?').toUpperCase())}</span><b class="grow">${esc(u.username)}${u.username === S.me.username ? ' <span class="mut" style="font-weight:400">(vous)</span>' : ''}</b>${role(u.role)}</div>
-        ${u.username === S.me.username ? '' : `<div class="uact"><button class="btn sm" data-role="${u.id}:${u.role === 'admin' ? 'user' : 'admin'}">${u.role === 'admin' ? 'Retirer admin' : 'Rendre admin'}</button><button class="btn sm" data-pw="${u.id}">Mot de passe</button><button class="btn sm danger" data-del="${u.id}" aria-label="Supprimer le compte">${ic("trash", 16)}</button></div>`}</div>`).join('')}</div>` : '';
+        ${u.role === 'admin' ? '' : `<div class="mut" style="font-size:.78rem;margin-top:4px">${Object.values(u.perms || {}).filter(Boolean).length} droit(s) activé(s)</div>`}
+        ${u.username === S.me.username ? '' : `<div class="uact">${u.role === 'admin' ? '' : `<button class="btn sm" data-rights="${u.id}">Droits</button>`}<button class="btn sm" data-role="${u.id}:${u.role === 'admin' ? 'user' : 'admin'}">${u.role === 'admin' ? 'Retirer admin' : 'Rendre admin'}</button><button class="btn sm" data-pw="${u.id}">Mot de passe</button><button class="btn sm danger" data-del="${u.id}" aria-label="Supprimer le compte">${ic("trash", 16)}</button></div>`}</div>`).join('')}<button class="btn" id="uAdd" style="width:100%;margin-top:10px">${ic('plus', 16)} Ajouter un compte</button></div>` : '';
   const m = modal(`<div class="row"><h2 class="grow">Paramètres</h2><button class="btn sm" id="xC" aria-label="Fermer">${ic('x')}</button></div>
     <h3>Compte</h3>${account}<h3>Affichage</h3><div class="sect" style="padding-top:0">${themeHTML()}</div>${admin}`);
   bindTheme(m);
   $('#xC').onclick = closeModal;
-  if ($('#sLogin')) { $('#sLogin').onclick = () => authModal('login'); $('#sReg').onclick = () => authModal('register'); }
   if ($('#pS')) {
     $('#pS').onclick = async () => { try { await api('/password', 'PUT', { old: $('#pO').value, new: $('#pN').value }); toast('Mot de passe changé'); closeModal(); } catch (e) { $('#pE').textContent = e.message; } };
     $('#pL').onclick = async () => { await api('/logout', 'POST'); closeModal(); load(); };
   }
   if ($('#sS')) $('#sS').onclick = async () => { await api('/settings', 'PUT', { name: $('#sN').value }); toast('Nom enregistré'); load(); };
+  if ($('#uAdd')) $('#uAdd').onclick = createUserModal;
+  m.querySelectorAll('[data-rights]').forEach((b) => (b.onclick = () => rightsModal(users.find((x) => x.id == b.dataset.rights))));
   m.querySelectorAll('[data-role]').forEach((b) => (b.onclick = async () => { const [id, role] = b.dataset.role.split(':'); await api('/users/' + id, 'PUT', { role }); settingsModal(); }));
-  m.querySelectorAll('[data-pw]').forEach((b) => (b.onclick = async () => { const p = prompt('Nouveau mot de passe (4 caractères min.)'); if (p) { await api('/users/' + b.dataset.pw, 'PUT', { password: p }); toast('Mot de passe changé'); } }));
+  m.querySelectorAll('[data-pw]').forEach((b) => (b.onclick = async () => { const p = prompt('Nouveau mot de passe provisoire (6 caractères min.). La personne devra le changer à sa prochaine connexion.'); if (p) { try { await api('/users/' + b.dataset.pw, 'PUT', { password: p }); toast('Mot de passe changé'); } catch (e) { toast(e.message); } } }));
   m.querySelectorAll('[data-del]').forEach((b) => (b.onclick = async () => { if (confirm('Supprimer ce compte ?')) { await api('/users/' + b.dataset.del, 'DELETE'); settingsModal(); } }));
 }
 
@@ -549,11 +634,11 @@ function tableModal(it) {
   const rs = tableRes(it.number);
   const m = modal(`<h2>Table ${esc(it.number)}</h2><p class="mut">${it.seats ? it.seats + ' places · ' : ''}${S.svc === 'midi' ? 'Midi' : 'Soir'}</p>
     ${rs.map(cardHTML).join('') || '<div class="mut">Libre pour ce service.</div>'}
-    <div class="row" style="margin-top:14px"><button class="btn pri grow" id="tNew">${ic("plus")} Réserver cette table</button><button class="btn" id="tX">Fermer</button></div>`);
-  m.querySelectorAll('[data-res]').forEach((b) => (b.onclick = () => resModal(S.res.find((r) => r.id == b.dataset.res))));
+    <div class="row" style="margin-top:14px">${can('create') ? `<button class="btn pri grow" id="tNew">${ic("plus")} Réserver cette table</button>` : ''}<button class="btn ${can('create') ? '' : 'grow'}" id="tX">Fermer</button></div>`);
+  m.querySelectorAll('[data-res]').forEach((b) => (b.onclick = () => { if (can('edit')) resModal(S.res.find((r) => r.id == b.dataset.res)); }));
   setHL([it.number]);
   $('#tX').onclick = closeModal;
-  $('#tNew').onclick = () => (S.me ? resModal({ tables: [it.number] }) : authModal());
+  if ($('#tNew')) $('#tNew').onclick = () => resModal({ tables: [it.number] });
 }
 
 function allTables() { return S.layout.rooms.flatMap((r) => r.items.filter(isBook).map((i) => ({ ...i, room: r.name }))); }
@@ -612,9 +697,9 @@ function resModal(r0) {
     <div class="row" style="flex-wrap:nowrap"><div class="grow chips">${r.tables.map((n) => `<span class="chip on">T${esc(n)}</span>`).join('') || '<span class="mut">Aucune table choisie</span>'}</div>
       <button class="btn sm" id="tTog">${r.tables.length ? 'Changer' : 'Choisir'}</button></div>
     <label>Note</label><input id="rO" value="${esc(r.notes)}" placeholder="Allergies, anniversaire, chaise bébé…">
-    <label>Statut</label><div class="seg">${[['booked', 'À venir'], ['seated', 'Installé'], ['finished', 'Terminé']].map(([k, n]) => `<button class="tab sm ${r.status === k ? 'on' : ''}" data-ss="${k}">${n}</button>`).join('')}</div>
+    ${can('status') || can('edit') ? '<label>Statut</label>' : ''}<div class="seg" ${can('status') || can('edit') ? '' : 'hidden'}>${[['booked', 'À venir'], ['seated', 'Installé'], ['finished', 'Terminé']].map(([k, n]) => `<button class="tab sm ${r.status === k ? 'on' : ''}" data-ss="${k}">${n}</button>`).join('')}</div>
     <div class="err" id="rE"></div>
-    <div class="row" style="margin-top:10px;flex-wrap:nowrap"><button class="btn pri grow" id="rS">Enregistrer</button>${isNew ? '' : `<button class="btn danger" id="rD" aria-label="Supprimer">${ic("trash")}</button>`}</div>`;
+    <div class="row" style="margin-top:10px;flex-wrap:nowrap"><button class="btn pri grow" id="rS">Enregistrer</button>${isNew || !can('delete') ? '' : `<button class="btn danger" id="rD" aria-label="Supprimer">${ic("trash")}</button>`}</div>`;
 
     // règle d'heure : on fait glisser, le cran sous le repère est l'heure choisie
     const rul = $('#rul'), setT = (i, smooth) => { i = Math.max(0, Math.min(sl.length - 1, i)); r.time = sl[i]; $('#tVal').textContent = fmtT(r.time); if (smooth !== undefined) rul.scrollTo({ left: i * RSW, behavior: smooth ? 'smooth' : 'auto' }); };

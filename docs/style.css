@@ -229,3 +229,14 @@ main{scrollbar-gutter:stable}
 .uhead{display:flex;align-items:center;gap:10px}
 .uav{width:34px;height:34px;border-radius:50%;background:var(--bg);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-weight:700}
 .uact{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+
+/* ---- écran de connexion ---- */
+.login{min-height:100%;height:100%;display:flex;align-items:center;justify-content:center;padding:20px;overflow:auto}
+.lcard{width:100%;max-width:360px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:24px 20px;box-shadow:0 10px 40px rgba(0,0,0,.08);text-align:center}
+.lcard h1{font-size:1.5rem;margin:6px 0 2px;white-space:normal;overflow:visible}
+.lcard input{text-align:left}.lcard .err{text-align:left;min-height:1.2em}
+.lbrand{width:56px;height:56px;border-radius:16px;background:var(--bg);border:1px solid var(--line);display:inline-flex;align-items:center;justify-content:center;color:var(--acc)}
+/* ---- droits ---- */
+.pgroup{font-size:.78rem;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);margin:12px 0 4px}
+.perm{display:flex;align-items:center;gap:12px;margin:0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);font-size:1rem;color:var(--ink);margin-bottom:6px;cursor:pointer}
+.perm input{width:22px;height:22px;min-height:0;padding:0;flex:none;accent-color:var(--acc)}
