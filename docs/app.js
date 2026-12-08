@@ -31,6 +31,14 @@ const ICONS = {
   upload: '<path d="M12 15V3M7 8l5-5 5 5M4 21h16"/>',
   trash: '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/>',
   rotate: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
+  menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  layout: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+  list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  gantt: '<path d="M3 5h9M8 12h13M5 19h10"/>',
+  undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
+  flag: '<path d="M5 21V4M5 4h12l-2 4 2 4H5"/>',
+  armchair: '<path d="M5 11V8a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v3"/><path d="M3 13a2 2 0 0 1 4 0v2h10v-2a2 2 0 0 1 4 0v5H3z"/><path d="M6 18v2M18 18v2"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2 20a7 7 0 0 1 14 0"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14a5 5 0 0 1 5 5"/>',
   chevL: '<path d="M15 5l-7 7 7 7"/>',
   chevR: '<path d="M9 5l7 7-7 7"/>',
 };
@@ -41,7 +49,7 @@ const getTheme = () => { try { return localStorage.getItem('theme') || 'light'; 
 const setTheme = (t) => { document.documentElement.dataset.theme = t; try { localStorage.setItem('theme', t); } catch {} };
 const themeHTML = () => `<label>Thème d’affichage</label><div class="row" style="flex-wrap:nowrap">${[['light', 'Clair', 'sun'], ['dark', 'Sombre', 'moon'], ['auto', 'Auto', 'settings']].map(([k, n, i]) => `<button class="tab ${getTheme() === k ? 'on' : ''}" data-theme="${k}">${ic(i, 16)} ${n}</button>`).join('')}</div>`;
 const bindTheme = (root) => root.querySelectorAll('[data-theme]').forEach((b) => (b.onclick = () => { setTheme(b.dataset.theme); root.querySelectorAll('[data-theme]').forEach((x) => x.classList.toggle('on', x === b)); }));
-const S = { date: iso(new Date()), svc: new Date().getHours() < 16 ? 'midi' : 'soir', room: 0, me: null, name: 'The Post', layout: null, res: [], edit: false, draft: null, sel: null, busy: false };
+const S = { view: (() => { try { return localStorage.getItem('view') || 'plan'; } catch { return 'plan'; } })(), listTab: 'res', sig: '', lastKey: '', date: iso(new Date()), svc: new Date().getHours() < 16 ? 'midi' : 'soir', room: 0, me: null, name: 'The Post', layout: null, res: [], edit: false, draft: null, sel: null, busy: false };
 if (!svcOpen(S.date, S.svc) && svcOpen(S.date, 'soir')) S.svc = 'soir';
 
 async function api(path, method = 'GET', body) {
@@ -58,6 +66,26 @@ function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = fal
 const tall = () => false; // plan toujours dans son sens normal, réduit pour tenir dans l'écran
 const isAdmin = () => S.me?.role === 'admin';
 
+function setView(v) {
+  if (S.edit) { if (!confirm('Quitter l’éditeur sans enregistrer ?')) return; S.edit = false; S.draft = null; }
+  S.view = v; try { localStorage.setItem('view', v); } catch {}
+  render();
+}
+function closeDrawer() { const d = $('#drawer'); d.classList.remove('open'); setTimeout(() => { d.hidden = true; d.innerHTML = ''; }, 200); }
+function openDrawer() {
+  const d = $('#drawer'); d.hidden = false;
+  const items = [['plan', 'Floor Plan', 'layout'], ['list', 'Liste', 'list'], ['timeline', 'Timeline', 'gantt']];
+  d.innerHTML = `<div class="dback"></div><nav class="dnav"><div class="dtitle">${esc(S.name)}</div>${items.map(([k, n, i]) => `<button class="ditem ${S.view === k ? 'on' : ''}" data-v="${k}">${ic(i, 20)} ${n}</button>`).join('')}</nav>`;
+  requestAnimationFrame(() => d.classList.add('open'));
+  d.querySelector('.dback').onclick = closeDrawer;
+  d.querySelectorAll('[data-v]').forEach((b) => (b.onclick = () => { closeDrawer(); setView(b.dataset.v); }));
+}
+async function setStatus(id, status) {
+  if (!S.me) return authModal();
+  const r = S.res.find((x) => x.id === id); if (!r) return;
+  try { await api('/reservations/' + id, 'PUT', { ...r, date: S.date, status }); toast(status === 'seated' ? 'Installé' : status === 'finished' ? 'Terminé' : 'Mis à jour'); load(); } catch (e) { toast(e.message); }
+}
+
 async function load(quiet) {
   if (S.edit && quiet) return;
   try {
@@ -65,23 +93,45 @@ async function load(quiet) {
     S.me = j.user; S.name = j.name; S.layout = j.layout; S.res = j.reservations;
     document.title = S.name + ' – Réservations';
     if (S.room >= S.layout.rooms.length) S.room = 0;
+    const sig = JSON.stringify([j.reservations, j.layout, j.name, j.user?.id, S.date, Math.floor(Date.now() / 60000)]);
+    if (quiet && sig === S.sig) return;
+    S.sig = sig;
     if (!(quiet && $('#overlay').hidden === false)) render();
   } catch (e) { if (!quiet) toast(e.message); }
 }
 
 // ---------- rendering ----------
 function svcRes() { return S.res.filter((r) => svcOf(r.time) === S.svc); }
-function tableRes(num) { return svcRes().filter((r) => r.tables.includes(num)); }
+const statusOf = (r) => r.status || (r.arrived ? 'seated' : 'booked');
+const isToday = () => S.date === iso(new Date());
+const nowMin = () => { const n = new Date(); return n.getHours() * 60 + n.getMinutes(); };
+const clock = (ms) => { const d = new Date(ms); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const fmtDur = (m) => (m < 60 ? m + 'm' : Math.floor(m / 60) + 'h' + pad(m % 60));
+function tableRes(num) { return svcRes().filter((r) => r.tables.includes(num) && statusOf(r) !== 'finished'); }
 function curLayout() { return S.edit ? S.draft : S.layout; }
+
+function planHTML(open, lay, room, list) {
+  const covers = list.reduce((a, r) => a + r.covers, 0);
+  return `<div class="tabs">${lay.rooms.map((r, i) => `<button class="tab ${S.room === i ? 'on' : ''}" data-room="${i}">${esc(r.name)}</button>`).join('')}</div>
+    <div class="plan-wrap"><div class="plan-scroll"><div class="plan ${S.edit ? 'edit' : ''}" id="plan" style="--ar:${lay.cols / lay.rows};aspect-ratio:${lay.cols}/${lay.rows};--u:${100 / lay.cols};background-size:${100 / lay.cols}% ${100 / lay.rows}%">${room.items.map(itemHTML).join('')}</div></div>
+      ${S.edit ? editorHTML(room) : ''}</div>
+    ${open && !S.edit ? `<div class="row" style="margin:8px 2px 0;flex:none"><b class="grow">${list.length} réservation${list.length > 1 ? 's' : ''} · ${covers} couvert${covers > 1 ? 's' : ''}</b>
+      <button class="btn sm" id="bPrint">Imprimer</button></div>
+      <div class="list listbox">${list.map(cardHTML).join('') || '<div class="mut">Aucune réservation pour ce service.</div>'}</div>` : ''}`;
+}
 
 function render() {
   const lay = curLayout(), room = lay.rooms[S.room], d = parseISO(S.date);
   const open = svcOpen(S.date, S.svc), list = svcRes();
-  const covers = list.reduce((a, r) => a + r.covers, 0);
+  // conserver le défilement entre deux rafraîchissements
+  const key = S.view + S.svc + S.date, same = key === S.lastKey;
+  const tw = $('.tlwrap'), keep = { x: tw?.scrollLeft, y: tw?.scrollTop, l: [...document.querySelectorAll('.lbody')].map((e) => e.scrollTop) };
+  S.lastKey = key;
+  const body = !open ? '' : S.view === 'list' ? listHTML() : S.view === 'timeline' ? timelineHTML() : planHTML(open, lay, room, list);
   $('#app').innerHTML = `
   <header>
-    <div class="row hrow"><h1 class="grow">${esc(S.name)}</h1>
-      ${isAdmin() ? `<button class="btn sm ${S.edit ? 'on' : ''}" id="bEdit">${ic(S.edit ? 'check' : 'pencil')} Éditeur</button>` : ''}
+    <div class="row hrow"><button class="btn sm" id="bMenu" aria-label="Menu">${ic('menu', 22)}</button><span class="grow"></span>
+      ${isAdmin() && S.view === 'plan' ? `<button class="btn sm ${S.edit ? 'on' : ''}" id="bEdit">${ic(S.edit ? 'check' : 'pencil')} Éditeur</button>` : ''}
       ${isAdmin() ? `<button class="btn sm" id="bAdmin">${ic("settings")}</button>` : ''}
       <button class="btn sm" id="bUser">${S.me ? `${ic("user")}<span class="uname">${esc(S.me.username)}</span>` : 'Connexion'}</button></div>
     <div class="row" style="margin-top:6px;flex-wrap:nowrap">
@@ -90,18 +140,22 @@ function render() {
       <button class="btn sm" id="bNext">${ic("chevR")}</button>
       <button class="btn sm" id="bToday">Auj.</button></div>
   </header>
-  <main>
+  <main class="v-${S.view}">
     <div class="tabs">${['midi', 'soir'].map((s) => `<button class="tab ${S.svc === s ? 'on' : ''}" data-svc="${s}">${s === 'midi' ? `${ic("sun")} Midi` : `${ic("moon")} Soir`}</button>`).join('')}</div>
     ${!open ? `<div class="closed">${d.getDay() === 0 ? 'Fermé le dimanche' : 'Pas de service le samedi midi'}</div>` : ''}
-    <div class="tabs">${lay.rooms.map((r, i) => `<button class="tab ${S.room === i ? 'on' : ''}" data-room="${i}">${esc(r.name)}</button>`).join('')}</div>
-    <div class="plan-wrap"><div class="plan-scroll"><div class="plan ${S.edit ? 'edit' : ''}" id="plan" style="--ar:${lay.cols / lay.rows};aspect-ratio:${tall() ? lay.rows : lay.cols}/${tall() ? lay.cols : lay.rows};--u:${100 / (tall() ? lay.rows : lay.cols)};background-size:${100 / (tall() ? lay.rows : lay.cols)}% ${100 / (tall() ? lay.cols : lay.rows)}%">${room.items.map(itemHTML).join('')}</div></div>
-      ${S.edit ? editorHTML(room) : ''}</div>
-    ${open && !S.edit ? `<div class="row" style="margin:8px 2px 0;flex:none"><b class="grow">${list.length} réservation${list.length > 1 ? 's' : ''} · ${covers} couvert${covers > 1 ? 's' : ''}</b>
-      <button class="btn sm" id="bPrint">Imprimer</button></div>
-      <div class="list listbox">${list.map(cardHTML).join('') || '<div class="mut">Aucune réservation pour ce service.</div>'}</div>` : ''}
+    ${body}
   </main>
   ${open && !S.edit ? `<div class="bar"><input id="quick" placeholder="Saisie rapide : Dupont 4 20h30 0612345678" enterkeyhint="go" autocomplete="off"><button class="btn pri" id="bQuick">${ic("plus")}</button></div>` : ''}`;
   $('#app').classList.toggle('edit', S.edit);
+  const tw2 = $('.tlwrap');
+  if (tw2) {
+    if (same && keep.x !== undefined) { tw2.scrollLeft = keep.x; tw2.scrollTop = keep.y; }
+    else {
+      const t0 = +tw2.dataset.t0, target = isToday() ? nowMin() : (svcRes().map((r) => mins(r.time)).sort((a, b) => a - b)[0] ?? t0);
+      tw2.scrollLeft = Math.max(0, (target - t0) * TL.pxm - 90);
+    }
+  }
+  if (same) document.querySelectorAll('.lbody').forEach((e, i) => (e.scrollTop = keep.l[i] || 0));
   bind();
 }
 const isBook = (i) => i.type === 'table' || i.type === 'stool';
@@ -145,15 +199,75 @@ function itemHTML(it) {
   const lay = curLayout();
   const rs = isBook(it) ? tableRes(it.number) : [];
   const first = rs[0];
-  const cls = ['it', it.type === 'billard' ? 'billard' : '', it.type === 'stool' ? 'stool' : '', it.shape === 'round' ? 'round' : '', rs.length ? (rs.every((r) => r.arrived) ? 'here' : 'busy') : '', S.edit && S.sel === it.id ? 'sel' : ''].join(' ');
+  const cls = ['it', it.type === 'billard' ? 'billard' : '', it.type === 'stool' ? 'stool' : '', it.shape === 'round' ? 'round' : '', rs.length ? (rs.every((r) => statusOf(r) === 'seated') ? 'here' : 'busy') : '', S.edit && S.sel === it.id ? 'sel' : ''].join(' ');
   const sub = S.edit ? (it.type === 'table' && it.seats ? `<small>${it.seats} pl.</small>` : '') : first && it.type !== 'stool' ? `<small>${fmtT(first.time)} · ${first.covers}p${rs.length > 1 ? ' +' + (rs.length - 1) : ''}</small>` : '';
   return `<div class="${cls}" data-id="${it.id}" style="left:${it.x / lay.cols * 100}%;top:${it.y / lay.rows * 100}%;width:${it.w / lay.cols * 100}%;height:${it.h / lay.rows * 100}%">${chairsHTML(it)}<span>${esc(it.number)}</span>${sub}</div>`;
 }
 function cardHTML(r) {
-  return `<div class="card ${r.arrived ? 'here' : ''}" data-res="${r.id}"><div class="t">${fmtT(r.time)}</div>
+  const st = statusOf(r);
+  return `<div class="card ${st === 'seated' ? 'here' : ''} ${st === 'finished' ? 'fin' : ''}" data-res="${r.id}"><div class="t">${fmtT(r.time)}</div>
     <div class="grow"><b>${esc(r.name) || '—'}</b> <span class="pill">${r.covers} pers.</span>${r.tables.map((t) => `<span class="pill">T${esc(t)}</span>`).join('')}
-    <div class="mut">${esc(r.phone)}${r.notes ? ' · ' + esc(r.notes) : ''}</div></div>${r.arrived ? `${ic("checkc")}` : ''}</div>`;
+    <div class="mut">${esc(r.phone)}${r.notes ? ' · ' + esc(r.notes) : ''}</div></div>${st === 'seated' ? ic('checkc') : st === 'finished' ? ic('flag') : ''}</div>`;
 }
+
+// ---------- Vue Liste ----------
+function rowHTML(r, k) {
+  let extra = '', time = fmtT(r.time);
+  if (k === 'res' && isToday()) { const late = nowMin() - mins(r.time); if (late > 0) extra = `<span class="late">+${fmtDur(late)}</span>`; }
+  if (k === 'seated' && r.seated_at) { time = fmtT(clock(r.seated_at)); extra = `<span class="dur">${fmtDur(Math.max(0, Math.round((Date.now() - r.seated_at) / 60000)))}</span>`; }
+  if (k === 'finished' && r.seated_at) { time = fmtT(clock(r.seated_at)); if (r.finished_at) extra = `<span class="dur">${fmtDur(Math.max(0, Math.round((r.finished_at - r.seated_at) / 60000)))}</span>`; }
+  const act = k === 'res' ? ['seated', 'Installer', 'armchair'] : k === 'seated' ? ['finished', 'Terminer', 'flag'] : ['seated', 'Rouvrir', 'undo'];
+  const tb = r.tables.length ? esc(r.tables[0]) + (r.tables.length > 1 ? `<small>+${r.tables.length - 1}</small>` : '') : '—';
+  return `<div class="lrow ${k}" data-res="${r.id}"><button class="lact" data-st="${r.id}:${act[0]}" aria-label="${act[1]}">${ic(act[2], 20)}<span>${act[1]}</span></button>
+    <div class="lmid"><div class="l1"><b class="cv">${r.covers}</b><span>${time}</span>${extra}</div><div class="l2">${esc(r.name) || '—'}</div>${r.notes ? `<div class="l3">${esc(r.notes)}</div>` : ''}</div>
+    <div class="lbadge">${tb}</div></div>`;
+}
+function listHTML() {
+  const L = svcRes();
+  const by = {
+    res: L.filter((r) => statusOf(r) === 'booked').sort((a, b) => mins(a.time) - mins(b.time)),
+    seated: L.filter((r) => statusOf(r) === 'seated').sort((a, b) => (a.seated_at || 0) - (b.seated_at || 0)),
+    finished: L.filter((r) => statusOf(r) === 'finished').sort((a, b) => (a.seated_at || 0) - (b.seated_at || 0)),
+  };
+  const defs = [['res', 'Réservations', 'par heure prévue'], ['seated', 'Installés', 'par heure d’installation'], ['finished', 'Terminés', 'par heure d’installation']];
+  return `<div class="lseg">${defs.map(([k, n]) => `<button class="tab ${S.listTab === k ? 'on' : ''}" data-lt="${k}">${n} <span class="cnt">${by[k].length}</span></button>`).join('')}</div>
+  <div class="lcols">${defs.map(([k, n, sub]) => `<section class="lcol ${S.listTab === k ? 'act' : ''}"><div class="lhead"><div class="grow"><b>${n}</b><div class="lsub">${sub}</div></div>
+    <span class="lcnt">${ic('users', 16)} ${by[k].length}</span><span class="lcnt">${ic('user', 16)} ${by[k].reduce((a, r) => a + r.covers, 0)}</span></div>
+    <div class="lbody">${by[k].map((r) => rowHTML(r, k)).join('') || '<div class="mut lempty">Aucune réservation</div>'}</div></section>`).join('')}</div>`;
+}
+
+// ---------- Vue Timeline ----------
+const TL = { midi: [11 * 60 + 30, 16 * 60], soir: [17 * 60 + 30, 24 * 60], pxm: 1.35, dur: 90 };
+function timelineHTML() {
+  const [t0, t1] = TL[S.svc], W = Math.round((t1 - t0) * TL.pxm), P = TL.pxm;
+  const L = svcRes();
+  const firstH = Math.ceil(t0 / 60) * 60;
+  const bg = `background-image:linear-gradient(90deg,var(--line2) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:${60 * P}px 100%,${15 * P}px 100%;background-position:${(firstH - t0) * P}px 0,${(firstH - t0) * P}px 0`;
+  const now = isToday() && nowMin() >= t0 && nowMin() <= t1 ? `<i class="tlnow" style="left:${(nowMin() - t0) * P}px"></i>` : '';
+  const block = (r) => {
+    const st = statusOf(r);
+    let dur = TL.dur;
+    if (st === 'finished' && r.seated_at && r.finished_at) dur = Math.max(30, Math.round((r.finished_at - r.seated_at) / 60000));
+    const left = Math.max(0, (mins(r.time) - t0) * P);
+    return `<div class="tlb ${st}" data-res="${r.id}" style="left:${left}px;width:${Math.max(40, dur * P)}px"><b>${esc(r.name) || '—'}</b><i>${r.covers}</i></div>`;
+  };
+  const row = (label, sub, num, rs) => `<div class="tlrow"><div class="tlname"><b>${esc(label)}</b><span>${sub || ''}</span></div><div class="tltrack" data-tbl="${esc(num ?? '')}" style="width:${W}px;${bg}">${rs.map(block).join('')}${now}</div></div>`;
+  const hours = []; for (let m = firstH; m <= t1; m += 60) hours.push(m);
+  let rows = '';
+  const un = L.filter((r) => !r.tables.length);
+  if (un.length) rows += `<div class="tlgroup">Sans table</div>` + row('—', '', '', un);
+  const nat = (a, b) => String(a.number).localeCompare(String(b.number), 'fr', { numeric: true });
+  for (const rm of S.layout.rooms) {
+    const its = rm.items.filter(isBook).sort(nat);
+    if (!its.length) continue;
+    rows += `<div class="tlgroup">${esc(rm.name)}</div>` + its.map((it) => row(it.number, it.seats || '', it.number, L.filter((r) => r.tables.includes(it.number)))).join('');
+  }
+  const covers = L.reduce((a, r) => a + r.covers, 0);
+  return `<div class="tlwrap" data-t0="${t0}"><div class="tlinner" style="width:${62 + W}px">
+    <div class="tlrow tlhead"><div class="tlname">Table</div><div class="tltrack" style="width:${W}px">${hours.map((m) => `<span class="tlh" style="left:${(m - t0) * P}px">${pad((m / 60) % 24)}h</span>`).join('')}${now ? `<i class="tlnow" style="left:${(nowMin() - t0) * P}px"></i>` : ''}</div></div>${rows}</div></div>
+  <div class="tlfoot">${L.length} réservation${L.length > 1 ? 's' : ''} · ${covers} couvert${covers > 1 ? 's' : ''}</div>`;
+}
+
 function editorHTML(room) {
   const lay = S.draft;
   const it = room.items.find((i) => i.id === S.sel);
@@ -178,6 +292,16 @@ function editorHTML(room) {
 // ---------- events ----------
 function bind() {
   $('#bUser').onclick = S.me ? userModal : authModal;
+  $('#bMenu').onclick = openDrawer;
+  document.querySelectorAll('[data-lt]').forEach((b) => (b.onclick = () => { S.listTab = b.dataset.lt; render(); }));
+  document.querySelectorAll('[data-st]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); const [id, st] = b.dataset.st.split(':'); setStatus(+id, st); }));
+  document.querySelectorAll('.tltrack[data-tbl]').forEach((tr) => (tr.onclick = (e) => {
+    if (e.target.closest('.tlb')) return;
+    if (!S.me) return authModal();
+    const sl = slots(S.svc), m = TL[S.svc][0] + (e.clientX - tr.getBoundingClientRect().left) / TL.pxm;
+    const t = sl.reduce((a, b) => (Math.abs(mins(b) - m) < Math.abs(mins(a) - m) ? b : a));
+    resModal({ time: t, tables: tr.dataset.tbl ? [tr.dataset.tbl] : [] });
+  }));
   if ($('#bAdmin')) $('#bAdmin').onclick = adminModal;
   if ($('#bEdit')) $('#bEdit').onclick = () => { if (S.edit) return; S.edit = true; S.draft = JSON.parse(JSON.stringify(S.layout)); S.sel = null; render(); };
   const go = (n) => { S.date = iso(new Date(parseISO(S.date).getTime() + n * 864e5 + 36e5)); load(); };
@@ -334,7 +458,7 @@ function tableModal(it) {
 }
 
 function allTables() { return S.layout.rooms.flatMap((r) => r.items.filter(isBook).map((i) => ({ ...i, room: r.name }))); }
-function busyAt(num, time, exceptId) { return svcRes().some((r) => r.id !== exceptId && r.tables.includes(num) && Math.abs(mins(r.time) - mins(time)) < 105); }
+function busyAt(num, time, exceptId) { return svcRes().some((r) => r.id !== exceptId && statusOf(r) !== 'finished' && r.tables.includes(num) && Math.abs(mins(r.time) - mins(time)) < 105); }
 function suggestTable(covers, time, exceptId) {
   const free = allTables().filter((t) => !busyAt(t.number, time, exceptId));
   const fit = free.filter((t) => (t.seats || 4) >= covers).sort((a, b) => (a.seats || 4) - (b.seats || 4));
@@ -345,7 +469,7 @@ function resModal(r0) {
   if (!S.me) return authModal();
   const isNew = !r0.id;
   const sl = slots(S.svc);
-  const r = { time: r0.time || sl[Math.min(4, sl.length - 1)], covers: r0.covers || 2, name: r0.name || '', phone: r0.phone || '', notes: r0.notes || '', arrived: !!r0.arrived, tables: [...(r0.tables || [])], id: r0.id };
+  const r = { time: r0.time || sl[Math.min(4, sl.length - 1)], covers: r0.covers || 2, name: r0.name || '', phone: r0.phone || '', notes: r0.notes || '', status: r0.status || (r0.arrived ? 'seated' : 'booked'), tables: [...(r0.tables || [])], id: r0.id };
   let picker = !r.tables.length, pickRoom = 0, showNote = !!r.notes;
   const m = modal('');
   m.classList.add('compact');
@@ -365,8 +489,9 @@ function resModal(r0) {
       <div class="tgrid">${tabs.map((t) => `<button class="chip ${r.tables.includes(t.number) ? 'on' : ''} ${busyAt(t.number, r.time, r.id) ? 'busy' : ''}" data-tb="${esc(t.number)}">${esc(t.number)}</button>`).join('')}</div>
       <div class="mut" style="font-size:.78rem">Grisé = déjà prise vers cette heure. Touchez plusieurs tables pour un grand groupe.</div></div>` : ''}
     ${showNote ? `<label>Note</label><input id="rO" value="${esc(r.notes)}" placeholder="Allergies, anniversaire, chaise bébé…">` : `<div style="margin-top:6px"><button class="btn sm" id="rNote">${ic("plus")} Note</button></div>`}
+    <label>Statut</label><div class="seg">${[['booked', 'À venir'], ['seated', 'Installé'], ['finished', 'Terminé']].map(([k, n]) => `<button class="tab sm ${r.status === k ? 'on' : ''}" data-ss="${k}">${n}</button>`).join('')}</div>
     <div class="err" id="rE"></div>
-    <div class="row" style="margin-top:10px;flex-wrap:nowrap"><button class="btn pri grow" id="rS">Enregistrer</button>${isNew ? '' : `<button class="btn ${r.arrived ? 'on' : ''}" id="rA" title="Client arrivé">${r.arrived ? `${ic("checkc")}` : `${ic("square")}`} Arrivé</button><button class="btn danger" id="rD" aria-label="Supprimer">${ic("trash")}</button>`}</div>`;
+    <div class="row" style="margin-top:10px;flex-wrap:nowrap"><button class="btn pri grow" id="rS">Enregistrer</button>${isNew ? '' : `<button class="btn danger" id="rD" aria-label="Supprimer">${ic("trash")}</button>`}</div>`;
     const keep = () => { r.name = $('#rN').value; r.phone = $('#rP').value; if ($('#rO')) r.notes = $('#rO').value; r.time = $('#rT').value; };
     m.querySelectorAll('[data-pr]').forEach((b) => (b.onclick = () => { keep(); pickRoom = +b.dataset.pr; draw(); }));
     m.querySelectorAll('[data-tb]').forEach((b) => (b.onclick = () => { keep(); const n = b.dataset.tb; r.tables = r.tables.includes(n) ? r.tables.filter((x) => x !== n) : [...r.tables, n]; draw(); }));
@@ -376,7 +501,7 @@ function resModal(r0) {
     $('#tTog').onclick = () => { keep(); picker = !picker; draw(); };
     if ($('#rNote')) $('#rNote').onclick = () => { keep(); showNote = true; draw(); $('#rO').focus(); };
     if ($('#rAuto')) $('#rAuto').onclick = () => { keep(); const t = suggestTable(r.covers, r.time, r.id); if (t) { r.tables = [t]; const rm = rooms.findIndex((x) => x.items.some((i) => i.number === t)); if (rm >= 0) pickRoom = rm; draw(); } else toast('Aucune table libre assez grande'); };
-    if ($('#rA')) $('#rA').onclick = () => { keep(); r.arrived = !r.arrived; draw(); };
+    m.querySelectorAll('[data-ss]').forEach((b) => (b.onclick = () => { keep(); r.status = b.dataset.ss; draw(); }));
     $('#rX').onclick = closeModal;
     if ($('#rD')) $('#rD').onclick = async () => { if (confirm('Supprimer cette réservation ?')) { await api('/reservations/' + r.id, 'DELETE'); closeModal(); load(); } };
     $('#rS').onclick = async () => {

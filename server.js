@@ -22,6 +22,12 @@ CREATE TABLE IF NOT EXISTS layout_versions(id INTEGER PRIMARY KEY, layout TEXT, 
 CREATE TABLE IF NOT EXISTS contacts(id INTEGER PRIMARY KEY, name TEXT, phone TEXT, count INTEGER DEFAULT 1, last INTEGER, UNIQUE(name, phone));
 `);
 
+for (const col of ["status TEXT DEFAULT 'booked'", 'seated_at INTEGER', 'finished_at INTEGER']) {
+  try { db.exec('ALTER TABLE reservations ADD COLUMN ' + col); } catch { /* déjà présente */ }
+}
+db.exec("UPDATE reservations SET status='seated', seated_at=created WHERE arrived=1 AND (status IS NULL OR status='booked')");
+db.exec("UPDATE reservations SET status='booked' WHERE status IS NULL");
+
 const hash = (pw, salt) => crypto.scryptSync(pw, salt, 32).toString('hex');
 function addUser(username, pw, role) {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -69,7 +75,7 @@ const newSession = (res, uid, status, body) => {
 };
 
 const clean = (s, n = 200) => String(s ?? '').trim().slice(0, n);
-const rowRes = (r) => ({ ...r, tables: JSON.parse(r.tables || '[]'), arrived: !!r.arrived });
+const rowRes = (r) => ({ ...r, tables: JSON.parse(r.tables || '[]'), arrived: r.status === 'seated' || r.status === 'finished' });
 function remember(name, phone) {
   if (!name) return;
   phone = phone || '';
@@ -79,7 +85,8 @@ function resFields(b) {
   const covers = Math.min(18, Math.max(1, parseInt(b.covers) || 1));
   const tables = Array.isArray(b.tables) ? b.tables.map(String).slice(0, 10) : [];
   if (!/^\d{4}-\d{2}-\d{2}$/.test(b.date) || !/^\d{2}:\d{2}$/.test(b.time)) throw new Error('Date ou heure invalide');
-  return [b.date, b.time, JSON.stringify(tables), covers, clean(b.name, 80), clean(b.phone, 30), clean(b.notes, 500), b.arrived ? 1 : 0];
+  const status = ['booked', 'seated', 'finished'].includes(b.status) ? b.status : b.arrived ? 'seated' : 'booked';
+  return [b.date, b.time, JSON.stringify(tables), covers, clean(b.name, 80), clean(b.phone, 30), clean(b.notes, 500), status !== 'booked' ? 1 : 0, status];
 }
 
 async function api(req, res, url) {
@@ -145,7 +152,8 @@ async function api(req, res, url) {
   if (p === '/api/reservations' && m === 'POST') {
     need(me);
     const b = await readBody(req); const f = resFields(b);
-    const r = db.prepare('INSERT INTO reservations(date,time,tables,covers,name,phone,notes,arrived,created_by,created) VALUES(?,?,?,?,?,?,?,?,?,?)').run(...f, me.username, Date.now());
+    const now = Date.now();
+    const r = db.prepare('INSERT INTO reservations(date,time,tables,covers,name,phone,notes,arrived,status,created_by,created,seated_at,finished_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)').run(...f, me.username, now, f[8] !== 'booked' ? now : null, f[8] === 'finished' ? now : null);
     remember(f[4], f[5]);
     return json(res, 201, { id: Number(r.lastInsertRowid) });
   }
@@ -154,7 +162,12 @@ async function api(req, res, url) {
     need(me);
     if (m === 'PUT') {
       const b = await readBody(req); const f = resFields(b);
-      db.prepare('UPDATE reservations SET date=?,time=?,tables=?,covers=?,name=?,phone=?,notes=?,arrived=? WHERE id=?').run(...f, rm[1]);
+      const old = db.prepare('SELECT status,seated_at,finished_at FROM reservations WHERE id=?').get(rm[1]);
+      if (!old) return json(res, 404, { error: 'Réservation introuvable' });
+      const now = Date.now(), st = f[8];
+      const seatedAt = st === 'booked' ? null : (old.seated_at || now);
+      const finishedAt = st === 'finished' ? (old.status === 'finished' && old.finished_at ? old.finished_at : now) : null;
+      db.prepare('UPDATE reservations SET date=?,time=?,tables=?,covers=?,name=?,phone=?,notes=?,arrived=?,status=?,seated_at=?,finished_at=? WHERE id=?').run(...f, seatedAt, finishedAt, rm[1]);
       remember(f[4], f[5]);
       return json(res, 200, { ok: true });
     }
