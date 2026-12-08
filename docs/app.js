@@ -198,9 +198,9 @@ function itemHTML(it) {
   const lay = curLayout();
   const rs = isBook(it) ? tableRes(it.number) : [];
   const first = rs[0];
-  const cls = ['it', it.type === 'billard' ? 'billard' : '', it.type === 'stool' ? 'stool' : '', it.shape === 'round' ? 'round' : '', rs.length ? (rs.every((r) => statusOf(r) === 'seated') ? 'here' : 'busy') : '', S.edit && S.sel === it.id ? 'sel' : ''].join(' ');
+  const cls = ['it', it.type === 'billard' ? 'billard' : '', it.type === 'stool' ? 'stool' : '', it.shape === 'round' ? 'round' : '', rs.length ? (rs.every((r) => statusOf(r) === 'seated') ? 'here' : 'busy') : '', S.edit && S.sel === it.id ? 'sel' : '', (S.hl || []).includes(it.number) ? 'hl' : ''].join(' ');
   const sub = S.edit ? (it.type === 'table' && it.seats ? `<small>${it.seats} pl.</small>` : '') : first && it.type !== 'stool' ? `<small>${fmtT(first.time)} · ${first.covers}p${rs.length > 1 ? ' +' + (rs.length - 1) : ''}</small>` : '';
-  return `<div class="${cls}" data-id="${it.id}" style="left:${it.x / lay.cols * 100}%;top:${it.y / lay.rows * 100}%;width:${it.w / lay.cols * 100}%;height:${it.h / lay.rows * 100}%">${chairsHTML(it)}<span>${esc(it.number)}</span>${sub}</div>`;
+  return `<div class="${cls}" data-id="${it.id}" data-num="${esc(it.number)}" style="left:${it.x / lay.cols * 100}%;top:${it.y / lay.rows * 100}%;width:${it.w / lay.cols * 100}%;height:${it.h / lay.rows * 100}%">${chairsHTML(it)}<span>${esc(it.number)}</span>${sub}</div>`;
 }
 function cardHTML(r) {
   const st = statusOf(r);
@@ -402,7 +402,13 @@ function modal(html) {
   o.onclick = (e) => { if (e.target === o) closeModal(); };
   return o.firstChild;
 }
-function closeModal() { $('#overlay').hidden = true; $('#overlay').innerHTML = ''; }
+// Met en évidence sur le plan la ou les tables concernées par la fenêtre ouverte
+function setHL(nums) {
+  S.hl = nums || [];
+  document.querySelectorAll('#app .plan .it').forEach((el) => el.classList.toggle('hl', S.hl.includes(el.dataset.num)));
+  $('#overlay').classList.toggle('hl', S.hl.length > 0 && !$('#overlay').hidden);
+}
+function closeModal() { $('#overlay').hidden = true; $('#overlay').innerHTML = ''; setHL([]); }
 
 function authModal(mode = 'login') {
   const m = modal(`<h2>${mode === 'login' ? 'Connexion' : 'Créer un compte'}</h2>
@@ -454,6 +460,7 @@ function tableModal(it) {
     ${rs.map(cardHTML).join('') || '<div class="mut">Libre pour ce service.</div>'}
     <div class="row" style="margin-top:14px"><button class="btn pri grow" id="tNew">${ic("plus")} Réserver cette table</button><button class="btn" id="tX">Fermer</button></div>`);
   m.querySelectorAll('[data-res]').forEach((b) => (b.onclick = () => resModal(S.res.find((r) => r.id == b.dataset.res))));
+  setHL([it.number]);
   $('#tX').onclick = closeModal;
   $('#tNew').onclick = () => (S.me ? resModal({ tables: [it.number] }) : authModal());
 }
@@ -475,6 +482,7 @@ function resModal(r0) {
   if (!sl.includes(r.time)) r.time = sl.reduce((a, b) => (Math.abs(mins(b) - mins(r.time)) < Math.abs(mins(a) - mins(r.time)) ? b : a));
   let page = 'form', pickRoom = 0;
   const m = modal('');
+  setHL(r.tables);
   m.classList.add('compact');
   const keep = () => { const g = (s) => m.querySelector(s); if (g('#rN')) { r.name = g('#rN').value; r.phone = g('#rP').value; r.notes = g('#rO').value; } };
 
@@ -492,8 +500,8 @@ function resModal(r0) {
       <div class="mut" style="font-size:.78rem;margin:6px 0">Orange = déjà prise vers ${fmtT(r.time)}. Touchez plusieurs tables pour un grand groupe.</div>
       <div class="row" style="flex-wrap:nowrap"><div class="grow chips">${r.tables.map((n) => `<span class="chip on">T${esc(n)}</span>`).join('') || '<span class="mut">Aucune table choisie</span>'}</div><button class="btn pri" id="tOk">Valider</button></div>`;
     m.querySelectorAll('[data-pr]').forEach((b) => (b.onclick = () => { pickRoom = +b.dataset.pr; drawTables(); }));
-    m.querySelectorAll('.it[data-tb]').forEach((b) => (b.onclick = () => { const n = b.dataset.tb; r.tables = r.tables.includes(n) ? r.tables.filter((x) => x !== n) : [...r.tables, n]; drawTables(); }));
-    $('#rAuto').onclick = () => { const t = suggestTable(r.covers, r.time, r.id); if (t) { r.tables = [t]; const rm = rooms.findIndex((x) => x.items.some((i) => i.number === t)); if (rm >= 0) pickRoom = rm; drawTables(); } else toast('Aucune table libre assez grande'); };
+    m.querySelectorAll('.it[data-tb]').forEach((b) => (b.onclick = () => { const n = b.dataset.tb; r.tables = r.tables.includes(n) ? r.tables.filter((x) => x !== n) : [...r.tables, n]; setHL(r.tables); drawTables(); }));
+    $('#rAuto').onclick = () => { const t = suggestTable(r.covers, r.time, r.id); if (t) { r.tables = [t]; const rm = rooms.findIndex((x) => x.items.some((i) => i.number === t)); if (rm >= 0) pickRoom = rm; setHL(r.tables); drawTables(); } else toast('Aucune table libre assez grande'); };
     const back = () => { page = 'form'; draw(); };
     $('#tBack').onclick = back; $('#tOk').onclick = back;
   };

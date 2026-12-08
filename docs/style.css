@@ -199,3 +199,7 @@ main{scrollbar-gutter:stable}
 .it.pick{background:#2b7de9;border-color:#1b5fc0;color:#fff;--chair:#1b5fc0}
 
 .sugg[hidden]{display:none}
+
+/* table mise en évidence pendant qu'une fenêtre est ouverte */
+.it.hl{outline:calc(var(--u)*.16cqw) solid #2b7de9;box-shadow:0 0 0 calc(var(--u)*.4cqw) rgba(43,125,233,.35);z-index:3}
+#overlay.hl{background:rgba(0,0,0,.28)}
