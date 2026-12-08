@@ -24,8 +24,8 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:6px 8
 .tabs{flex:none}
 .plan-wrap{flex:none}
 .tabs{display:flex;gap:6px;margin:4px 0}
-.tab{flex:1;padding:7px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-weight:600}
-.tab.on{background:var(--ink);color:var(--bg)}
+.tab{flex:1;padding:6px;border-radius:10px;border:2px solid var(--line);background:var(--card);font-weight:600}
+.tab.on{border-color:var(--acc);color:var(--acc)}
 .plan-wrap{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px}
 .plan-scroll{border-radius:10px}
 .plan{position:relative;width:min(100%,calc((100vh - 330px) * var(--ar)));width:min(100%,calc((100dvh - 330px) * var(--ar)));min-width:260px;max-width:100%;margin:0 auto;container-type:inline-size;border-radius:10px;background:#faf8f3;touch-action:manipulation;overflow:hidden}
@@ -80,7 +80,7 @@ label{display:block;font-size:.85rem;color:var(--mut);margin:10px 0 4px}
 .modal.compact input,.modal.compact select{min-height:42px;padding:8px 10px}
 .modal.compact .btn.on{background:var(--here);border-color:#2f8f46}
 .picker{margin-top:6px;border:1px solid var(--line);border-radius:12px;padding:8px;display:grid;gap:6px}
-.tab.sm{padding:5px;min-height:34px;font-size:.9rem}
+.tab.sm{padding:4px;min-height:34px;font-size:.9rem}
 .tgrid{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;max-height:132px;overflow:auto}
 .tgrid .chip{padding:6px 0;min-height:36px;text-align:center}
 .tgrid .chip.busy:not(.on){opacity:.45;border-style:dashed}
