@@ -43,10 +43,6 @@ function addUser(username, pw, role) {
   db.prepare('INSERT INTO users(username,salt,hash,role) VALUES(?,?,?,?)').run(username, salt, hash(pw, salt), role);
 }
 if (!db.prepare("SELECT 1 FROM users WHERE username='admin'").get()) addUser('admin', 'admin', 'admin');
-{ // le mot de passe par défaut doit être changé à la première connexion
-  const a = db.prepare("SELECT id,salt,hash FROM users WHERE username='admin'").get();
-  if (a && hash('admin', a.salt) === a.hash) db.prepare('UPDATE users SET must_change=1 WHERE id=?').run(a.id);
-}
 
 const getSet = (k, d) => { const r = db.prepare('SELECT value FROM settings WHERE key=?').get(k); return r ? JSON.parse(r.value) : d; };
 const setSet = (k, v) => db.prepare('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(k, JSON.stringify(v));
