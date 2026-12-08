@@ -325,10 +325,6 @@ input,select,textarea{font-size:16px}
 .it:not(.busy):not(.here):not(.pick):not(.billard) > span{color:var(--mut)}
 .plan.edit .it:not(.billard):not(.pick) > span{color:var(--ink)}
 
-/* bar : demi-ovale arrondi, plat contre le bord du plan */
-.it.bar{background:#a98467;border-color:#7d5f45;color:#fff;--chair:transparent;font-size:max(9px,calc(var(--u)*.6cqw));letter-spacing:calc(var(--u)*.05cqw)}
+/* bar : comptoir fin et rectangulaire, coins à peine arrondis */
+.it.bar{background:#a98467;border-color:#7d5f45;color:#fff;--chair:transparent;border-radius:calc(var(--u)*.2cqw);font-size:max(8px,calc(var(--u)*.5cqw));letter-spacing:calc(var(--u)*.06cqw);flex-direction:row}
 .it.bar span{color:#fff!important}
-.it.bar-t{border-radius:50% 50% 0 0 / 100% 100% 0 0;border-bottom-width:0}
-.it.bar-r{border-radius:0 50% 50% 0 / 0 100% 100% 0;border-left-width:0}
-.it.bar-b{border-radius:0 0 50% 50% / 0 0 100% 100%;border-top-width:0}
-.it.bar-l{border-radius:50% 0 0 50% / 100% 0 0 100%;border-right-width:0}
