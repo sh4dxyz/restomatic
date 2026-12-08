@@ -41,6 +41,7 @@ const ICONS = {
   users: '<circle cx="9" cy="8" r="3.5"/><path d="M2 20a7 7 0 0 1 14 0"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14a5 5 0 0 1 5 5"/>',
   chart: '<path d="M4 20V11M10 20V4M16 20v-6M22 20H2"/>',
   refresh: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
+  phone: '<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/>',
   chevL: '<path d="M15 5l-7 7 7 7"/>',
   chevR: '<path d="M9 5l7 7-7 7"/>',
 };
@@ -439,10 +440,15 @@ function itemHTML(it, bx) {
   return `<div class="${cls}" data-id="${it.id}" data-num="${esc(it.number)}" style="${itemStyle(it, bx)}">${chairsHTML(it)}<span>${esc(it.number)}</span>${sub}</div>`;
 }
 
+// Nombre de personnes en petites icônes (une icône par personne, au-delà de 6 : une icône et « ×N »)
+const peopleHTML = (n) => `<span class="ppl" role="img" aria-label="${n} personne${n > 1 ? 's' : ''}" title="${n} personne${n > 1 ? 's' : ''}">${n <= 6 ? ic('user', 14).repeat(n) : `${ic('user', 14)}<b>×${n}</b>`}</span>`;
 function cardHTML(r) {
   const st = statusOf(r);
+  const tel = String(r.phone || '').replace(/[^\d+]/g, '');
+  const tables = r.tables.length ? `<span class="pill">${r.tables.length > 1 ? 'Tables' : 'Table'} ${r.tables.map(esc).join(' · ')}</span>` : '';
+  const phone = r.phone ? (tel ? `<a class="pill phone" href="tel:${tel}" aria-label="Appeler ${esc(r.phone)}">${ic('phone', 13)}${esc(r.phone)}</a>` : `<span class="pill">${esc(r.phone)}</span>`) : '';
   return `<div class="card rc ${st === 'seated' ? 'here' : ''} ${st === 'finished' ? 'fin' : ''}" data-res="${r.id}"><div class="t">${fmtT(r.time)}</div>
-    <div class="rcmid"><div class="rc1"><b class="rcn">${esc(r.name) || '—'}</b><span class="pill">${r.covers}p</span>${r.tables.map((t) => `<span class="pill">T${esc(t)}</span>`).join('')}${r.phone ? `<span class="rcph">${esc(r.phone)}</span>` : ''}</div>${r.notes ? `<div class="rcnote">${esc(r.notes)}</div>` : ''}</div>${st === 'seated' ? ic('checkc', 18) : st === 'finished' ? ic('flag', 18) : ''}</div>`;
+    <div class="rcmid"><div class="rc1"><b class="rcn">${esc(r.name) || '—'}</b>${peopleHTML(r.covers)}${tables || phone ? `<span class="rcsub">${tables}${phone}</span>` : ''}</div>${r.notes ? `<div class="rcnote">${esc(r.notes)}</div>` : ''}</div>${st === 'seated' ? ic('checkc', 18) : st === 'finished' ? ic('flag', 18) : ''}</div>`;
 }
 
 // ---------- Vue Liste ----------
@@ -548,7 +554,7 @@ function bind() {
   }
   document.querySelectorAll('[data-svc]').forEach((b) => (b.onclick = () => { S.svc = b.dataset.svc; render(); }));
   document.querySelectorAll('[data-room]').forEach((b) => (b.onclick = () => { S.room = +b.dataset.room; S.sel = null; render(); }));
-  document.querySelectorAll('[data-res]').forEach((b) => (b.onclick = () => { if (can('edit')) resModal(S.res.find((r) => r.id == b.dataset.res)); }));
+  document.querySelectorAll('[data-res]').forEach((b) => (b.onclick = (e) => { if (e.target.closest && e.target.closest('a.phone')) return; if (can('edit')) resModal(S.res.find((r) => r.id == b.dataset.res)); }));
   if ($('#quick')) {
     const q = () => { const v = $('#quick').value.trim(); quickEntry(v); };
     $('#bQuick').onclick = q; $('#quick').onkeydown = (e) => e.key === 'Enter' && q();
@@ -742,7 +748,7 @@ function tableModal(it) {
   const m = modal(`<h2>Table ${esc(it.number)}</h2><p class="mut">${it.seats ? it.seats + ' places · ' : ''}${S.svc === 'midi' ? 'Midi' : 'Soir'}</p>
     ${rs.map(cardHTML).join('') || '<div class="mut">Libre pour ce service.</div>'}
     <div class="row" style="margin-top:14px">${can('create') ? `<button class="btn pri grow" id="tNew">${ic("plus")} Réserver cette table</button>` : ''}<button class="btn ${can('create') ? '' : 'grow'}" id="tX">Fermer</button></div>`);
-  m.querySelectorAll('[data-res]').forEach((b) => (b.onclick = () => { if (can('edit')) resModal(S.res.find((r) => r.id == b.dataset.res)); }));
+  m.querySelectorAll('[data-res]').forEach((b) => (b.onclick = (e) => { if (e.target.closest && e.target.closest('a.phone')) return; if (can('edit')) resModal(S.res.find((r) => r.id == b.dataset.res)); }));
   setHL([it.number]);
   $('#tX').onclick = closeModal;
   if ($('#tNew')) $('#tNew').onclick = () => resModal({ tables: [it.number] });

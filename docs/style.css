@@ -283,3 +283,13 @@ input,select,textarea{font-size:16px}
 .rcnote{font-size:.76rem;color:var(--mut);line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .card.rc>.ic{width:18px;height:18px}
 .modal .card.rc{margin-bottom:5px}
+
+/* carte de réservation : personnes en icônes, bulles Table et téléphone */
+.rc1{flex-wrap:wrap;column-gap:8px;row-gap:3px}
+.rcn{flex:1 1 90px}
+.ppl{display:inline-flex;align-items:center;gap:1px;flex:none;color:var(--ink)}
+.ppl .ic{width:14px;height:14px;margin-right:-1px}.ppl b{font-size:.8rem;margin-left:3px}
+.rcsub{display:inline-flex;align-items:center;gap:6px;flex:0 1 auto;min-width:0;flex-wrap:wrap}
+.card.rc .pill{display:inline-flex;align-items:center;gap:4px;font-size:.78rem;padding:2px 9px;line-height:1.3;white-space:nowrap}
+.pill.phone{color:var(--ink);text-decoration:none;font-weight:600;min-height:26px;-webkit-tap-highlight-color:rgba(47,143,70,.25)}
+.pill.phone .ic{color:#2f8f46;width:13px;height:13px}
