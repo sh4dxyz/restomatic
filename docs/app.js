@@ -309,8 +309,9 @@ function roomSwipe(el, onSwipe) {
   el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
 }
 function planHTML(open, lay, room, list) {
+  const bx = planBox(lay, S.edit, room);
   const covers = list.reduce((a, r) => a + r.covers, 0);
-  return `<div class="plan-wrap"><div class="plan-scroll"><div class="plan ${S.edit ? 'edit' : ''}" id="plan" style="--ar:${lay.cols / lay.rows};aspect-ratio:${lay.cols}/${lay.rows};--u:${100 / lay.cols};background-size:${100 / lay.cols}% ${100 / lay.rows}%">${room.items.map(itemHTML).join('')}</div></div>
+  return `<div class="plan-wrap"><div class="plan-scroll"><div class="plan ${S.edit ? 'edit' : ''}" id="plan" style="--ar:${bx.w / bx.h};aspect-ratio:${bx.w}/${bx.h};--u:${100 / bx.w};background-size:${100 / bx.w}% ${100 / bx.h}%">${room.items.map((it) => itemHTML(it, bx)).join('')}</div></div>
       <div class="tabs roomtabs">${lay.rooms.map((r, i) => i).reverse().map((i) => roomTab(lay, i)).join('')}</div>
       ${S.edit ? editorHTML(room) : ''}</div>
     ${open && !S.edit ? `<div class="row" style="margin:8px 2px 0;flex:none"><b class="grow">${list.length} réservation${list.length > 1 ? 's' : ''} · ${covers} couvert${covers > 1 ? 's' : ''}</b>
@@ -394,14 +395,30 @@ function chairsHTML(it) {
   return out.join('');
 }
 
-function itemHTML(it) {
+// Cadrage : en affichage normal, chaque salle est recadrée sur ce qui y est placé pour que tout soit le plus grand possible.
+// En mode éditeur, on garde toute la grille pour pouvoir placer n'importe où.
+function planBox(lay, edit, room) {
+  const full = { x0: 0, y0: 0, w: lay.cols, h: lay.rows };
+  const its = (room || lay.rooms[0]).items;
+  if (edit || !its.length) return full;
+  const pad = 0.8; // chaises, tabourets agrandis
+  let x0 = Math.min(...its.map((i) => i.x)) - pad, x1 = Math.max(...its.map((i) => i.x + i.w)) + pad;
+  let y0 = Math.min(...its.map((i) => i.y)) - pad, y1 = Math.max(...its.map((i) => i.y + i.h)) + pad;
+  x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(lay.cols, x1); y1 = Math.min(lay.rows, y1);
+  if (x1 - x0 < 8) { const m = (x0 + x1) / 2; x0 = Math.max(0, m - 4); x1 = Math.min(lay.cols, x0 + 8); }
+  if (y1 - y0 < 6) { const m = (y0 + y1) / 2; y0 = Math.max(0, m - 3); y1 = Math.min(lay.rows, y0 + 6); }
+  return { x0, y0, w: x1 - x0, h: y1 - y0 };
+}
+const itemStyle = (it, b) => `left:${(it.x - b.x0) / b.w * 100}%;top:${(it.y - b.y0) / b.h * 100}%;width:${it.w / b.w * 100}%;height:${it.h / b.h * 100}%`;
+function itemHTML(it, bx) {
   const lay = curLayout();
   const rs = isBook(it) ? tableRes(it.number) : [];
   const first = rs[0];
   const cls = ['it', it.type === 'billard' ? 'billard' : '', it.type === 'stool' ? 'stool' : '', it.shape === 'round' ? 'round' : '', rs.length ? (rs.every((r) => statusOf(r) === 'seated') ? 'here' : 'busy') : '', S.edit && S.sel === it.id ? 'sel' : '', (S.hl || []).includes(it.number) ? 'hl' : ''].join(' ');
-  const sub = S.edit ? (it.type === 'table' && it.seats ? `<small>${it.seats} pl.</small>` : '') : first && it.type !== 'stool' ? `<small>${fmtT(first.time)} · ${first.covers}p${rs.length > 1 ? ' +' + (rs.length - 1) : ''}</small>` : '';
-  return `<div class="${cls}" data-id="${it.id}" data-num="${esc(it.number)}" style="left:${it.x / lay.cols * 100}%;top:${it.y / lay.rows * 100}%;width:${it.w / lay.cols * 100}%;height:${it.h / lay.rows * 100}%">${chairsHTML(it)}<span>${esc(it.number)}</span>${sub}</div>`;
+  const sub = S.edit ? (it.type === 'table' && it.seats ? `<small>${it.seats} pl.</small>` : '') : first && it.type !== 'stool' ? `<small>${fmtT(first.time)}</small><small>${first.covers}p${rs.length > 1 ? ' +' + (rs.length - 1) : ''}</small>` : '';
+  return `<div class="${cls}" data-id="${it.id}" data-num="${esc(it.number)}" style="${itemStyle(it, bx)}">${chairsHTML(it)}<span>${esc(it.number)}</span>${sub}</div>`;
 }
+
 function cardHTML(r) {
   const st = statusOf(r);
   return `<div class="card ${st === 'seated' ? 'here' : ''} ${st === 'finished' ? 'fin' : ''}" data-res="${r.id}"><div class="t">${fmtT(r.time)}</div>
@@ -746,15 +763,15 @@ function resModal(r0) {
 
   // ---- page : choix de table (mini-plan, remplace le formulaire, même hauteur) ----
   const drawTables = () => {
-    const lay = S.layout, rooms = lay.rooms, room = rooms[pickRoom] || rooms[0];
+    const lay = S.layout, rooms = lay.rooms, room = rooms[pickRoom] || rooms[0], bx = planBox(lay, false, room);
     const item = (it) => {
       const bookable = isBook(it);
       const cls = ['it', it.type === 'billard' ? 'billard' : '', it.type === 'stool' ? 'stool' : '', it.shape === 'round' ? 'round' : '', bookable && busyAt(it.number, r.time, r.id) ? 'busy' : '', r.tables.includes(it.number) ? 'pick' : ''].join(' ');
-      return `<div class="${cls}" ${bookable ? `data-tb="${esc(it.number)}"` : ''} style="left:${it.x / lay.cols * 100}%;top:${it.y / lay.rows * 100}%;width:${it.w / lay.cols * 100}%;height:${it.h / lay.rows * 100}%">${chairsHTML(it)}<span>${esc(it.number)}</span></div>`;
+      return `<div class="${cls}" ${bookable ? `data-tb="${esc(it.number)}"` : ''} style="${itemStyle(it, bx)}">${chairsHTML(it)}<span>${esc(it.number)}</span></div>`;
     };
     m.innerHTML = `<div class="row" style="flex-wrap:nowrap"><button class="btn sm" id="tBack" aria-label="Retour">${ic('chevL')}</button><h2 class="grow">Choisir une table</h2><button class="btn sm" id="rAuto" title="Suggérer une table libre">${ic('wand')}</button></div>
       <div class="tabs" style="margin:8px 0">${rooms.map((rm, i) => [rm, i]).reverse().map(([rm, i]) => `<button class="tab sm ${pickRoom === i ? 'on' : ''}" data-pr="${i}">${esc(rm.name)}</button>`).join('')}</div>
-      <div class="plan-wrap mini"><div class="plan" style="--ar:${lay.cols / lay.rows};aspect-ratio:${lay.cols}/${lay.rows};--u:${100 / lay.cols}">${room.items.map(item).join('')}</div></div>
+      <div class="plan-wrap mini"><div class="plan" style="--ar:${bx.w / bx.h};aspect-ratio:${bx.w}/${bx.h};--u:${100 / bx.w}">${room.items.map(item).join('')}</div></div>
       <div class="mut" style="font-size:.78rem;margin:6px 0">Orange = déjà prise vers ${fmtT(r.time)}. Touchez plusieurs tables pour un grand groupe.</div>
       <div class="row" style="flex-wrap:nowrap"><div class="grow chips">${r.tables.map((n) => `<span class="chip on">T${esc(n)}</span>`).join('') || '<span class="mut">Aucune table choisie</span>'}</div><button class="btn pri" id="tOk">Valider</button></div>`;
     m.querySelectorAll('[data-pr]').forEach((b) => (b.onclick = () => { pickRoom = +b.dataset.pr; drawTables(); }));
