@@ -127,12 +127,44 @@ function setView(v) {
   render();
 }
 function closeDrawer() { const d = $('#drawer'); d.classList.remove('open'); setTimeout(() => { d.hidden = true; d.innerHTML = ''; }, 200); }
+// Geste : le tiroir suit le doigt vers la gauche ; il se ferme si on l'a tiré assez loin ou si le geste est rapide
+function drawerSwipe(nav, back, onClose) {
+  let id = null, sx = 0, sy = 0, dx = 0, w = 1, decided = false, dragging = false, pts = [];
+  const nowMs = () => performance.now();
+  nav.addEventListener('pointerdown', (e) => { id = e.pointerId; sx = e.clientX; sy = e.clientY; dx = 0; w = nav.offsetWidth || 1; decided = dragging = false; pts = [{ t: nowMs(), x: e.clientX }]; });
+  nav.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== id) return;
+    const mx = e.clientX - sx, my = e.clientY - sy;
+    if (!decided) {
+      if (Math.abs(mx) < 8 && Math.abs(my) < 8) return;
+      decided = true; dragging = Math.abs(mx) > Math.abs(my) && mx < 0;
+      if (dragging) { try { nav.setPointerCapture(e.pointerId); } catch {} nav.style.transition = 'none'; back.style.transition = 'none'; }
+    }
+    if (!dragging) return;
+    dx = Math.min(0, mx);
+    nav.style.transform = `translateX(${dx}px)`;
+    back.style.opacity = String(Math.max(0, 1 + dx / w));
+    pts.push({ t: nowMs(), x: e.clientX }); if (pts.length > 6) pts.shift();
+  });
+  const end = (e) => {
+    if (e.pointerId !== id) return; id = null;
+    if (!dragging) return;
+    dragging = false;
+    const last = pts[pts.length - 1] || { t: 0, x: 0 }, ref = pts.find((p) => last.t - p.t <= 100) || pts[0];
+    const v = last.t > ref.t ? (last.x - ref.x) / (last.t - ref.t) : 0; // px/ms, négatif = vers la gauche
+    nav.style.transition = ''; back.style.transition = '';
+    if (dx < -w * 0.35 || (v < -0.45 && dx < -20)) { nav.style.transform = ''; back.style.opacity = ''; onClose(); }
+    else { nav.style.transform = ''; back.style.opacity = ''; } // retour en place
+  };
+  nav.addEventListener('pointerup', end); nav.addEventListener('pointercancel', end);
+}
 function openDrawer() {
   const d = $('#drawer'); d.hidden = false;
   const items = [['plan', 'Floor Plan', 'layout'], ['list', 'Liste', 'list'], ['timeline', 'Timeline', 'gantt'], ['stats', 'Statistiques', 'chart']].filter(([k]) => can(VIEW_PERM[k]));
   d.innerHTML = `<div class="dback"></div><nav class="dnav"><div class="dtitle">${esc(S.name)}</div>${items.map(([k, n, i]) => `<button class="ditem ${S.view === k ? 'on' : ''}" data-v="${k}">${ic(i, 20)} ${n}</button>`).join('')}</nav>`;
   requestAnimationFrame(() => d.classList.add('open'));
   d.querySelector('.dback').onclick = closeDrawer;
+  drawerSwipe(d.querySelector('.dnav'), d.querySelector('.dback'), closeDrawer);
   d.querySelectorAll('[data-v]').forEach((b) => (b.onclick = () => { closeDrawer(); setView(b.dataset.v); }));
 }
 async function setStatus(id, status) {
