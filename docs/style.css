@@ -115,6 +115,6 @@ main{scrollbar-gutter:stable}
 
 .it.busy{--chair:var(--busyb)}.it.here{--chair:#2f8f46}.it.billard{--chair:transparent}
 .it.round{border-radius:50%}
-.it.stool{border-radius:50%;font-size:max(8px,calc(var(--u)*.5cqw))}
+.it.stool{border-radius:50%;font-size:max(7px,calc(var(--u)*.5cqw));transform:scale(1.8);z-index:1}
 .ch{position:absolute;background:var(--chair);border-radius:calc(var(--u)*.12cqw);pointer-events:none;opacity:.85}
 .addrow .btn.sm{padding:5px 4px;font-size:.82rem;min-width:0}
