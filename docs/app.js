@@ -280,9 +280,26 @@ function statsHTML() {
     <p class="mut" style="font-size:.8rem">« Non venus » = réservations restées « À venir » sur un jour passé. Pensez à marquer Installé / Terminé pendant le service pour avoir des durées exactes.</p></div>`;
 }
 
+// Résumé affiché dans les boutons Midi/Soir et Véranda/Bistrot : réservations, couverts, personnes déjà installées
+function tabStats(list) {
+  return { n: list.length, c: list.reduce((a, r) => a + r.covers, 0), here: list.filter((r) => statusOf(r) === 'seated').reduce((a, r) => a + r.covers, 0) };
+}
+function tabHTML(attrs, on, title, st, extra = '') {
+  const txt = st ? (st.n ? `${st.n} résa · ${st.c} couv.` : 'Aucune résa') : '';
+  return `<button class="tab two ${on ? 'on' : ''}" ${attrs}><span class="tl1">${title}</span>${txt ? `<span class="tl2">${extra || txt}</span>` : ''}${st && st.here ? `<i class="here-dot" title="${st.here} couverts installés">${st.here}</i>` : ''}</button>`;
+}
+function svcTab(s) {
+  const title = s === 'midi' ? `${ic('sun')} Midi` : `${ic('moon')} Soir`;
+  const open = svcOpen(S.date, s);
+  return tabHTML(`data-svc="${s}"`, S.svc === s, title, open ? tabStats(S.res.filter((r) => svcOf(r.time) === s)) : { n: 0 }, open ? '' : 'Fermé');
+}
+function roomTab(lay, i) {
+  const nums = new Set(lay.rooms[i].items.filter(isBook).map((x) => x.number));
+  return tabHTML(`data-room="${i}"`, S.room === i, esc(lay.rooms[i].name), tabStats(svcRes().filter((r) => r.tables.some((t) => nums.has(t)))));
+}
 function planHTML(open, lay, room, list) {
   const covers = list.reduce((a, r) => a + r.covers, 0);
-  return `<div class="tabs">${lay.rooms.map((r, i) => [r, i]).reverse().map(([r, i]) => `<button class="tab ${S.room === i ? 'on' : ''}" data-room="${i}">${esc(r.name)}</button>`).join('')}</div>
+  return `<div class="tabs">${lay.rooms.map((r, i) => i).reverse().map((i) => roomTab(lay, i)).join('')}</div>
     <div class="plan-wrap"><div class="plan-scroll"><div class="plan ${S.edit ? 'edit' : ''}" id="plan" style="--ar:${lay.cols / lay.rows};aspect-ratio:${lay.cols}/${lay.rows};--u:${100 / lay.cols};background-size:${100 / lay.cols}% ${100 / lay.rows}%">${room.items.map(itemHTML).join('')}</div></div>
       ${S.edit ? editorHTML(room) : ''}</div>
     ${open && !S.edit ? `<div class="row" style="margin:8px 2px 0;flex:none"><b class="grow">${list.length} réservation${list.length > 1 ? 's' : ''} · ${covers} couvert${covers > 1 ? 's' : ''}</b>
@@ -311,7 +328,7 @@ function render() {
       <button class="btn sm" id="bToday">Auj.</button></div>`}
   </header>
   <main class="v-${S.view}">
-    ${S.view === 'stats' ? '' : `<div class="tabs">${['midi', 'soir'].map((s) => `<button class="tab ${S.svc === s ? 'on' : ''}" data-svc="${s}">${s === 'midi' ? `${ic("sun")} Midi` : `${ic("moon")} Soir`}</button>`).join('')}</div>`}
+    ${S.view === 'stats' ? '' : `<div class="tabs">${['midi', 'soir'].map(svcTab).join('')}</div>`}
     ${S.view !== 'stats' && !open ? `<div class="closed">${d.getDay() === 0 ? 'Fermé le dimanche' : 'Pas de service le samedi midi'}</div>` : ''}
     ${body}
   </main>
