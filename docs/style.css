@@ -263,3 +263,6 @@ input,select,textarea{font-size:16px}
 .roomtabs{margin:8px 0 0}
 .plan-scroll{touch-action:pan-y}
 .plan.edit{touch-action:none}
+
+/* Sur le lien de Preview, Companion ajoute son bouton « avis » en bas à droite : on lui laisse la place */
+.in-preview .bar{padding-right:68px}
