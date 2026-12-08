@@ -34,6 +34,12 @@ const ICONS = {
   chevR: '<path d="M9 5l7 7-7 7"/>',
 };
 const ic = (n, s = 18) => `<svg class="ic" viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
+
+// Thème : clair par défaut, réglage propre à chaque appareil
+const getTheme = () => { try { return localStorage.getItem('theme') || 'light'; } catch { return 'light'; } };
+const setTheme = (t) => { document.documentElement.dataset.theme = t; try { localStorage.setItem('theme', t); } catch {} };
+const themeHTML = () => `<label>Thème d’affichage</label><div class="row" style="flex-wrap:nowrap">${[['light', 'Clair', 'sun'], ['dark', 'Sombre', 'moon'], ['auto', 'Auto', 'settings']].map(([k, n, i]) => `<button class="tab ${getTheme() === k ? 'on' : ''}" data-theme="${k}">${ic(i, 16)} ${n}</button>`).join('')}</div>`;
+const bindTheme = (root) => root.querySelectorAll('[data-theme]').forEach((b) => (b.onclick = () => { setTheme(b.dataset.theme); root.querySelectorAll('[data-theme]').forEach((x) => x.classList.toggle('on', x === b)); }));
 const S = { date: iso(new Date()), svc: new Date().getHours() < 16 ? 'midi' : 'soir', room: 0, me: null, name: 'The Post', layout: null, res: [], edit: false, draft: null, sel: null, busy: false };
 if (!svcOpen(S.date, S.svc) && svcOpen(S.date, 'soir')) S.svc = 'soir';
 
@@ -236,20 +242,22 @@ function authModal(mode = 'login') {
   $('#aU').focus();
 }
 function userModal() {
-  modal(`<h2>${esc(S.me.username)}</h2><p class="mut">${isAdmin() ? 'Administrateur' : 'Utilisateur'}</p>
+  const um = modal(`<h2>${esc(S.me.username)}</h2><p class="mut">${isAdmin() ? 'Administrateur' : 'Utilisateur'}</p>${themeHTML()}
     <label>Changer mon mot de passe</label><input id="pO" type="password" placeholder="Ancien mot de passe"><input id="pN" type="password" placeholder="Nouveau mot de passe" style="margin-top:6px">
     <div class="err" id="pE"></div>
     <div class="row" style="margin-top:14px"><button class="btn" id="pS">Changer</button><span class="grow"></span><button class="btn danger" id="pL">Déconnexion</button></div>`);
+  bindTheme(um);
   $('#pS').onclick = async () => { try { await api('/password', 'PUT', { old: $('#pO').value, new: $('#pN').value }); toast('Mot de passe changé'); closeModal(); } catch (e) { $('#pE').textContent = e.message; } };
   $('#pL').onclick = async () => { await api('/logout', 'POST'); closeModal(); load(); };
 }
 async function adminModal() {
   const { users } = await api('/users');
-  const m = modal(`<h2>Paramètres admin</h2><label>Nom du restaurant</label>
+  const m = modal(`<h2>Paramètres admin</h2>${themeHTML()}<label>Nom du restaurant</label>
     <div class="row"><input id="sN" value="${esc(S.name)}" class="grow" style="flex:1"><button class="btn" id="sS">OK</button></div>
     <label>Comptes</label>${users.map((u) => `<div class="card" style="margin-bottom:6px"><div class="grow"><b>${esc(u.username)}</b> <span class="mut">${u.role === 'admin' ? 'admin' : 'utilisateur'}</span></div>
       ${u.username === S.me.username ? '' : `<button class="btn sm" data-role="${u.id}:${u.role === 'admin' ? 'user' : 'admin'}">${u.role === 'admin' ? 'Retirer admin' : 'Rendre admin'}</button><button class="btn sm" data-pw="${u.id}">Mot de passe</button><button class="btn sm danger" data-del="${u.id}">${ic("x")}</button>`}</div>`).join('')}
     <button class="btn" id="xC" style="margin-top:8px;width:100%">Fermer</button>`);
+  bindTheme(m);
   $('#xC').onclick = closeModal;
   $('#sS').onclick = async () => { await api('/settings', 'PUT', { name: $('#sN').value }); toast('Nom enregistré'); load(); };
   m.querySelectorAll('[data-role]').forEach((b) => (b.onclick = async () => { const [id, role] = b.dataset.role.split(':'); await api('/users/' + id, 'PUT', { role }); adminModal(); }));

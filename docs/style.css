@@ -1,5 +1,6 @@
 :root{--bg:#f3f1ec;--card:#fff;--ink:#1f2a37;--mut:#6b7280;--line:#e2ded5;--acc:#c0392b;--free:#e8f3ea;--freeb:#6fae7c;--busy:#fde7c2;--busyb:#e0952b;--here:#c9ecd0;--bil:#2f6b4f;--hdr:#1f2a37}
-@media (prefers-color-scheme:dark){:root{--bg:#12161c;--card:#1c232c;--ink:#eceae4;--mut:#98a2b0;--line:#2d3744;--free:#1f3527;--busy:#4a3513;--here:#1f4a2c}}
+:root[data-theme="dark"]{--bg:#12161c;--card:#1c232c;--ink:#eceae4;--mut:#98a2b0;--line:#2d3744;--free:#1f3527;--busy:#4a3513;--here:#1f4a2c;color-scheme:dark}
+@media (prefers-color-scheme:dark){:root[data-theme="auto"]{--bg:#12161c;--card:#1c232c;--ink:#eceae4;--mut:#98a2b0;--line:#2d3744;--free:#1f3527;--busy:#4a3513;--here:#1f4a2c;color-scheme:dark}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;overflow:hidden;margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -28,7 +29,8 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:6px 8
 .plan-wrap{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px}
 .plan-scroll{border-radius:10px}
 .plan{position:relative;width:min(100%,calc((100vh - 330px) * var(--ar)));width:min(100%,calc((100dvh - 330px) * var(--ar)));min-width:260px;max-width:100%;margin:0 auto;container-type:inline-size;border-radius:10px;background:#faf8f3;touch-action:manipulation;overflow:hidden}
-@media (prefers-color-scheme:dark){.plan{background:#232b35}}
+:root[data-theme="dark"] .plan{background:#232b35}
+@media (prefers-color-scheme:dark){:root[data-theme="auto"] .plan{background:#232b35}}
 .plan.edit{background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);}
 .it{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:calc(var(--u)*.3cqw);border:calc(var(--u)*.09cqw) solid var(--freeb);background:var(--free);font-weight:700;font-size:max(10px,calc(var(--u)*.72cqw));line-height:1.1;user-select:none;-webkit-user-select:none;overflow:hidden;text-align:center;padding:0}
 .it.busy{background:var(--busy);border-color:var(--busyb)}
