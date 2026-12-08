@@ -244,3 +244,11 @@ main{scrollbar-gutter:stable}
 
 .linkbtn{background:none;border:0;padding:8px 0 0;color:var(--mut);font-size:.82rem;text-decoration:underline;cursor:pointer;min-height:0}
 .acct{padding:10px 12px}
+
+/* appuis rapides : pas de zoom par double-tap, pas de sélection de texte sur les boutons */
+html,body,*{touch-action:manipulation}
+.dnav{touch-action:pan-y}
+.plan.edit .it{touch-action:none}
+button,.tab,.chip,.it,.lrow,.card,.tlb,.ditem,.rs,.lact,.perm{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+input,textarea{-webkit-user-select:text;user-select:text}
+input,select,textarea{font-size:16px}
