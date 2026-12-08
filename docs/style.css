@@ -316,3 +316,7 @@ input,select,textarea{font-size:16px}
 .rcn{flex:0 1 auto;min-width:64px}
 .rc1{column-gap:8px}
 .card.rc>.ic{margin-left:auto;flex:none}
+
+/* nom plus petit que l'heure pour bien les distinguer */
+.card.rc .t{font-size:1rem;font-weight:700}
+.rcn{font-size:.82rem;font-weight:600}
