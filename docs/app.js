@@ -297,10 +297,21 @@ function roomTab(lay, i) {
   const nums = new Set(lay.rooms[i].items.filter(isBook).map((x) => x.number));
   return tabHTML(`data-room="${i}"`, S.room === i, esc(lay.rooms[i].name), tabStats(svcRes().filter((r) => r.tables.some((t) => nums.has(t)))));
 }
+// Glisser le plan vers la gauche / la droite pour passer d'une salle à l'autre
+function roomSwipe(el, onSwipe) {
+  let id = null, sx = 0, sy = 0, t0 = 0;
+  el.addEventListener('pointerdown', (e) => { id = e.pointerId; sx = e.clientX; sy = e.clientY; t0 = performance.now(); });
+  const end = (e) => {
+    if (e.pointerId !== id) return; id = null;
+    const dx = e.clientX - sx, dy = e.clientY - sy;
+    if (e.type === 'pointerup' && Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 2 && performance.now() - t0 < 700) onSwipe(dx < 0 ? 1 : -1);
+  };
+  el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+}
 function planHTML(open, lay, room, list) {
   const covers = list.reduce((a, r) => a + r.covers, 0);
-  return `<div class="tabs">${lay.rooms.map((r, i) => i).reverse().map((i) => roomTab(lay, i)).join('')}</div>
-    <div class="plan-wrap"><div class="plan-scroll"><div class="plan ${S.edit ? 'edit' : ''}" id="plan" style="--ar:${lay.cols / lay.rows};aspect-ratio:${lay.cols}/${lay.rows};--u:${100 / lay.cols};background-size:${100 / lay.cols}% ${100 / lay.rows}%">${room.items.map(itemHTML).join('')}</div></div>
+  return `<div class="plan-wrap"><div class="plan-scroll"><div class="plan ${S.edit ? 'edit' : ''}" id="plan" style="--ar:${lay.cols / lay.rows};aspect-ratio:${lay.cols}/${lay.rows};--u:${100 / lay.cols};background-size:${100 / lay.cols}% ${100 / lay.rows}%">${room.items.map(itemHTML).join('')}</div></div>
+      <div class="tabs roomtabs">${lay.rooms.map((r, i) => i).reverse().map((i) => roomTab(lay, i)).join('')}</div>
       ${S.edit ? editorHTML(room) : ''}</div>
     ${open && !S.edit ? `<div class="row" style="margin:8px 2px 0;flex:none"><b class="grow">${list.length} réservation${list.length > 1 ? 's' : ''} · ${covers} couvert${covers > 1 ? 's' : ''}</b>
       <button class="btn sm" id="bPrint">Imprimer</button></div>
@@ -506,6 +517,10 @@ function bind() {
   if ($('#quick')) {
     const q = () => { const v = $('#quick').value.trim(); quickEntry(v); };
     $('#bQuick').onclick = q; $('#quick').onkeydown = (e) => e.key === 'Enter' && q();
+  }
+  if (!S.edit && S.view === 'plan' && S.layout && $('.plan-scroll')) {
+    const order = S.layout.rooms.map((_, i) => i).reverse(); // même ordre que les boutons (Véranda, Bistrot)
+    roomSwipe($('.plan-scroll'), (dir) => { const p = order.indexOf(S.room) + dir; if (p >= 0 && p < order.length) { S.room = order[p]; S.sel = null; render(); } });
   }
   if (S.edit) return bindEditor();
   document.querySelectorAll('.it').forEach((el) => {

@@ -259,3 +259,7 @@ input,select,textarea{font-size:16px}
 .tab.two .tl2{font-size:.72rem;font-weight:500;color:var(--mut)}
 .tab.two.on .tl2{color:var(--acc);opacity:.9}
 .here-dot{position:absolute;top:3px;right:5px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#2f8f46;color:#fff;font-style:normal;font-size:.7rem;font-weight:700;display:flex;align-items:center;justify-content:center}
+
+.roomtabs{margin:8px 0 0}
+.plan-scroll{touch-action:pan-y}
+.plan.edit{touch-action:none}
