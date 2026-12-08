@@ -93,8 +93,8 @@ function render() {
     <div class="tabs">${['midi', 'soir'].map((s) => `<button class="tab ${S.svc === s ? 'on' : ''}" data-svc="${s}">${s === 'midi' ? `${ic("sun")} Midi` : `${ic("moon")} Soir`}</button>`).join('')}</div>
     ${!open ? `<div class="closed">${d.getDay() === 0 ? 'Fermé le dimanche' : 'Pas de service le samedi midi'}</div>` : ''}
     <div class="tabs">${lay.rooms.map((r, i) => `<button class="tab ${S.room === i ? 'on' : ''}" data-room="${i}">${esc(r.name)}</button>`).join('')}</div>
-    <div class="plan-wrap"><div class="plan-scroll"><div class="plan ${S.edit ? 'edit' : ''}" id="plan" style="--ar:${lay.cols / lay.rows};aspect-ratio:${tall() ? lay.rows : lay.cols}/${tall() ? lay.cols : lay.rows};--u:${100 / (tall() ? lay.rows : lay.cols)};background-size:${100 / (tall() ? lay.rows : lay.cols)}% ${100 / (tall() ? lay.cols : lay.rows)}%">${room.items.map(itemHTML).join('')}</div></div>
-      ${S.edit ? editorHTML(room) : ''}</div>
+    <div class="plan-wrap">${S.edit ? editorHTML(room) : ''}<div class="plan-scroll"><div class="plan ${S.edit ? 'edit' : ''}" id="plan" style="--ar:${lay.cols / lay.rows};aspect-ratio:${tall() ? lay.rows : lay.cols}/${tall() ? lay.cols : lay.rows};--u:${100 / (tall() ? lay.rows : lay.cols)};background-size:${100 / (tall() ? lay.rows : lay.cols)}% ${100 / (tall() ? lay.cols : lay.rows)}%">${room.items.map(itemHTML).join('')}</div></div>
+</div>
     ${open && !S.edit ? `<div class="row" style="margin:8px 2px 0;flex:none"><b class="grow">${list.length} réservation${list.length > 1 ? 's' : ''} · ${covers} couvert${covers > 1 ? 's' : ''}</b>
       <button class="btn sm" id="bPrint">Imprimer</button></div>
       <div class="list listbox">${list.map(cardHTML).join('') || '<div class="mut">Aucune réservation pour ce service.</div>'}</div>` : ''}
@@ -120,16 +120,21 @@ function editorHTML(room) {
   const lay = S.draft;
   const it = room.items.find((i) => i.id === S.sel);
   return `<div class="edpanel">
-    <div class="row"><button class="btn sm" id="eAddT">${ic("plus")} Table</button><button class="btn sm" id="eAddR">${ic("plus")} Rectangle (billard…)</button>
-      <span class="grow"></span><button class="btn sm" id="eCancel">Annuler</button><button class="btn sm pri" id="eSave">Enregistrer</button></div>
-    <div class="row"><button class="btn sm" id="eHist">${ic("history")} Versions précédentes</button><button class="btn sm" id="eExp">${ic("download")} Exporter</button><button class="btn sm" id="eImp">${ic("upload")} Importer</button><input type="file" id="eFile" accept=".json" hidden></div>
-    <div class="row"><span>Taille du plan :</span><button class="btn sm" data-g="c-">Largeur −</button><button class="btn sm" data-g="c+">Largeur ${ic("plus")}</button><button class="btn sm" data-g="r-">Hauteur −</button><button class="btn sm" data-g="r+">Hauteur ${ic("plus")}</button><span class="mut">${lay.cols}×${lay.rows}</span></div>
-    <div class="row"><input id="rName" value="${esc(room.name)}" style="flex:1" aria-label="Nom de la pièce"><span class="mut">nom de la pièce</span></div>
-    ${it ? `<div class="grid"><div><label>Numéro / nom</label><input id="iNum" value="${esc(it.number)}"></div>
-      <div><label>Places${it.type === 'table' ? '' : ' (n/a)'}</label><input id="iSeats" type="number" min="1" max="18" value="${it.seats || ''}" ${it.type === 'table' ? '' : 'disabled'}></div>
-      <div><label>Largeur / hauteur</label><div class="row"><button class="btn sm" data-sz="w-">W−</button><button class="btn sm" data-sz="w+">W${ic("plus")}</button><button class="btn sm" data-sz="h-">H−</button><button class="btn sm" data-sz="h+">H${ic("plus")}</button></div></div>
-      <div><label>&nbsp;</label><button class="btn sm danger" id="iDel">Supprimer</button></div></div>`
-      : '<div class="mut">Touchez un élément pour le modifier, glissez-le pour le déplacer.</div>'}</div>`;
+    <div class="edrow"><button class="btn sm grow" id="eCancel">${ic('x', 16)} Annuler</button><button class="btn sm pri grow" id="eSave">${ic('check', 16)} Enregistrer</button></div>
+    <div class="edrow"><button class="btn sm grow" id="eAddT">${ic('plus', 16)} Table</button><button class="btn sm grow" id="eAddR">${ic('plus', 16)} Rectangle</button></div>
+    <div class="edsel ${it ? '' : 'none'}">${it ? `
+      <div class="edrow"><label class="inl">N°<input id="iNum" value="${esc(it.number)}" style="width:84px"></label>
+        ${it.type === 'table' ? `<label class="inl">Places<input id="iSeats" type="number" min="1" max="18" value="${it.seats || ''}" style="width:64px"></label>` : ''}
+        <span class="grow"></span><button class="btn sm danger" id="iDel" aria-label="Supprimer">${ic('trash', 18)}</button></div>
+      <div class="edrow"><span class="step">Largeur <button class="btn sm" data-sz="w-">${ic('minus', 16)}</button><b>${it.w}</b><button class="btn sm" data-sz="w+">${ic('plus', 16)}</button></span>
+        <span class="step">Hauteur <button class="btn sm" data-sz="h-">${ic('minus', 16)}</button><b>${it.h}</b><button class="btn sm" data-sz="h+">${ic('plus', 16)}</button></span></div>`
+      : '<span class="mut">Touchez un élément pour le modifier, glissez-le pour le déplacer.</span>'}</div>
+    <details class="more" ${S.more ? 'open' : ''}><summary>Plus d’options</summary>
+      <div class="edrow"><label class="inl grow">Pièce<input id="rName" value="${esc(room.name)}"></label></div>
+      <div class="edrow"><span class="step">Plan, largeur <button class="btn sm" data-g="c-">${ic('minus', 16)}</button><b>${lay.cols}</b><button class="btn sm" data-g="c+">${ic('plus', 16)}</button></span>
+        <span class="step">hauteur <button class="btn sm" data-g="r-">${ic('minus', 16)}</button><b>${lay.rows}</b><button class="btn sm" data-g="r+">${ic('plus', 16)}</button></span></div>
+      <div class="edrow"><button class="btn sm grow" id="eHist">${ic('history', 16)} Versions</button><button class="btn sm grow" id="eExp">${ic('download', 16)} Export</button><button class="btn sm grow" id="eImp">${ic('upload', 16)} Import</button><input type="file" id="eFile" accept=".json" hidden></div>
+    </details></div>`;
 }
 
 // ---------- events ----------
@@ -171,6 +176,7 @@ function bindEditor() {
     const need = Math.max(...S.draft.rooms.flatMap((r) => r.items.map((i) => (k === 'cols' ? i.x + i.w : i.y + i.h))));
     S.draft[k] = Math.min(60, Math.max(need, 10, S.draft[k] + d)); render();
   }));
+  const mo = document.querySelector('details.more'); if (mo) mo.ontoggle = () => (S.more = mo.open);
   $('#rName').oninput = (e) => (room.name = e.target.value);
   $('#eCancel').onclick = () => { S.edit = false; S.draft = null; render(); };
   $('#eSave').onclick = async () => {
@@ -181,13 +187,21 @@ function bindEditor() {
   };
   const nextNum = () => { const all = S.draft.rooms.flatMap((r) => r.items.map((i) => +i.number)).filter((n) => n > 0); return String(Math.max(0, ...all) + 1); };
   const nid = () => Math.max(0, ...S.draft.rooms.flatMap((r) => r.items.map((i) => i.id))) + 1;
-  const add = (o) => { const it = { id: nid(), x: 0, y: 0, ...o }; room.items.push(it); S.sel = it.id; render(); };
+  const add = (o) => {
+    const { cols, rows } = S.draft, cx = (cols - o.w) / 2, cy = (rows - o.h) / 2;
+    const free = (x, y) => !room.items.some((i) => x < i.x + i.w && x + o.w > i.x && y < i.y + i.h && y + o.h > i.y);
+    const spots = [];
+    for (let y = 0; y <= rows - o.h; y++) for (let x = 0; x <= cols - o.w; x++) spots.push([x, y, (x - cx) ** 2 + (y - cy) ** 2]);
+    spots.sort((a, b) => a[2] - b[2]);
+    const [x, y] = (spots.find((s) => free(s[0], s[1])) || spots[0] || [0, 0]);
+    const it = { id: nid(), x, y, ...o }; room.items.push(it); S.sel = it.id; render();
+  };
   $('#eAddT').onclick = () => add({ type: 'table', number: nextNum(), w: 2, h: 2, seats: 4 });
   $('#eAddR').onclick = () => add({ type: 'billard', number: 'Billard', w: 6, h: 4 });
   const it = room.items.find((i) => i.id === S.sel);
   if (it) {
     $('#iNum').oninput = (e) => { it.number = e.target.value; plan.querySelector(`[data-id="${it.id}"] span`).textContent = it.number; };
-    $('#iSeats').oninput = (e) => (it.seats = Math.min(18, Math.max(1, +e.target.value || 0)) || undefined);
+    if ($('#iSeats')) $('#iSeats').oninput = (e) => (it.seats = Math.min(18, Math.max(1, +e.target.value || 0)) || undefined);
     $('#iDel').onclick = () => { room.items = room.items.filter((i) => i !== it); S.sel = null; render(); };
     document.querySelectorAll('[data-sz]').forEach((b) => (b.onclick = () => {
       const [k, s] = [b.dataset.sz[0], b.dataset.sz[1]], max = k === 'w' ? S.draft.cols : S.draft.rows;

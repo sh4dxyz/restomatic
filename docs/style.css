@@ -66,8 +66,7 @@ label{display:block;font-size:.85rem;color:var(--mut);margin:10px 0 4px}
 .sugg button{text-align:left;border:0;border-bottom:1px solid var(--line);background:var(--card);padding:10px 12px}
 #toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:99px;z-index:30;max-width:90%}
 .closed{text-align:center;padding:30px 10px;color:var(--mut)}
-.edpanel{margin-top:8px;display:grid;gap:8px}
-.edpanel .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+
 .err{color:var(--acc);font-size:.9rem;margin-top:6px}
 @media print{header,.bar,.tabs,.btn,.plan-wrap,#toast{display:none!important}main{padding:0}}
 
@@ -89,3 +88,19 @@ label{display:block;font-size:.85rem;color:var(--mut);margin:10px 0 4px}
 .ic{flex:none;vertical-align:middle}
 .card>.ic{color:#2f8f46;width:22px;height:22px}
 .modal.compact .btn.sm .ic{width:20px;height:20px}
+
+.edpanel{display:grid;gap:6px;margin-bottom:6px}
+.edrow{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.edrow .grow{flex:1}
+.edpanel .btn.sm{min-height:38px;padding:5px 10px;white-space:nowrap}
+.edsel{border:1px dashed var(--line);border-radius:10px;padding:6px 8px;display:grid;gap:6px;min-height:46px;align-content:center}
+.edsel.none{text-align:center;font-size:.85rem}
+.inl{display:flex;align-items:center;gap:6px;margin:0;font-size:.85rem}
+.inl input{min-height:38px;padding:4px 8px}
+.step{display:inline-flex;align-items:center;gap:5px;font-size:.85rem;color:var(--mut)}
+.step b{min-width:22px;text-align:center;color:var(--ink)}
+.step .btn.sm{width:38px;padding:0}
+details.more{border:1px solid var(--line);border-radius:10px;padding:6px 8px}
+details.more summary{cursor:pointer;font-weight:600;padding:4px 0}
+details.more[open] summary{margin-bottom:6px}
+.plan,.plan-wrap{overscroll-behavior:contain}
