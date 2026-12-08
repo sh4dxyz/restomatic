@@ -435,7 +435,7 @@ function itemHTML(it, bx) {
   const lay = curLayout();
   const rs = isBook(it) ? tableRes(it.number) : [];
   const first = rs[0];
-  const cls = ['it', it.type === 'billard' ? 'billard' : '', it.type === 'stool' ? 'stool' : '', it.shape === 'round' ? 'round' : '', rs.length ? (rs.every((r) => statusOf(r) === 'seated') ? 'here' : 'busy') : '', S.edit && S.sel === it.id ? 'sel' : '', (S.hl || []).includes(it.number) ? 'hl' : ''].join(' ');
+  const cls = ['it', it.type === 'billard' ? 'billard' : '', it.type === 'bar' ? 'bar bar-' + (it.side || 't') : '', it.type === 'stool' ? 'stool' : '', it.shape === 'round' ? 'round' : '', rs.length ? (rs.every((r) => statusOf(r) === 'seated') ? 'here' : 'busy') : '', S.edit && S.sel === it.id ? 'sel' : '', (S.hl || []).includes(it.number) ? 'hl' : ''].join(' ');
   const sub = S.edit ? (it.type === 'table' && it.seats ? `<small>${it.seats} pl.</small>` : '') : first && it.type !== 'stool' ? `<small>${fmtT(first.time)}</small><small>${first.covers}p${rs.length > 1 ? ' +' + (rs.length - 1) : ''}</small>` : '';
   return `<div class="${cls}" data-id="${it.id}" data-num="${esc(it.number)}" style="${itemStyle(it, bx)}">${chairsHTML(it)}<span>${esc(it.number)}</span>${sub}</div>`;
 }
@@ -514,7 +514,7 @@ function editorHTML(room) {
   const it = room.items.find((i) => i.id === S.sel);
   return `<div class="edpanel">
     <div class="edrow"><button class="btn sm grow" id="eCancel">${ic('x', 16)} Annuler</button><button class="btn sm pri grow" id="eSave">${ic('check', 16)} Enregistrer</button></div>
-    <div class="edrow addrow"><button class="btn sm grow" id="eAddT">${ic('plus', 14)} Table</button><button class="btn sm grow" id="eAddD">${ic('plus', 14)} Double</button><button class="btn sm grow" id="eAddO">${ic('plus', 14)} Ronde</button><button class="btn sm grow" id="eAddS">${ic('plus', 14)} Tabouret</button><button class="btn sm grow" id="eAddR">${ic('plus', 14)} Rect.</button></div>
+    <div class="edrow addrow"><button class="btn sm grow" id="eAddT">${ic('plus', 14)} Table</button><button class="btn sm grow" id="eAddD">${ic('plus', 14)} Double</button><button class="btn sm grow" id="eAddO">${ic('plus', 14)} Ronde</button><button class="btn sm grow" id="eAddS">${ic('plus', 14)} Tabouret</button><button class="btn sm grow" id="eAddR">${ic('plus', 14)} Rect.</button><button class="btn sm grow" id="eAddB">${ic('plus', 14)} Bar</button></div>
     <div class="edsel ${it ? '' : 'none'}">${it ? `
       <div class="edrow"><label class="inl">N°<input id="iNum" value="${esc(it.number)}" style="width:66px"></label>
         ${it.type === 'table' ? `<label class="inl">Places<input id="iSeats" type="number" min="1" max="18" value="${it.seats || ''}" style="width:56px"></label>` : ''}
@@ -585,7 +585,7 @@ function bindEditor() {
   $('#rName').oninput = (e) => (room.name = e.target.value);
   $('#eCancel').onclick = () => { S.edit = false; S.draft = null; render(); };
   $('#eSave').onclick = async () => {
-    const nums = S.draft.rooms.flatMap((r) => r.items.filter((i) => i.type !== 'billard').map((i) => i.number));
+    const nums = S.draft.rooms.flatMap((r) => r.items.filter((i) => i.type !== 'billard' && i.type !== 'bar').map((i) => i.number));
     const dup = nums.find((n, i) => nums.indexOf(n) !== i);
     if (dup) return toast('Numéro de table en double : ' + dup);
     try { await api('/layout', 'PUT', { layout: S.draft }); S.edit = false; S.draft = null; toast('Plan enregistré'); load(); } catch (e) { toast(e.message); }
@@ -607,12 +607,13 @@ function bindEditor() {
   $('#eAddO').onclick = () => add({ type: 'table', shape: 'round', number: nextNum(), w: 3, h: 3, seats: 6 });
   $('#eAddS').onclick = () => add({ type: 'stool', number: nextStool(), w: 1, h: 1, seats: 1 });
   $('#eAddR').onclick = () => add({ type: 'billard', number: 'Billard', w: 6, h: 4 });
+  $('#eAddB').onclick = () => add({ type: 'bar', number: 'Bar', w: 10, h: 2, side: 't' });
   const it = room.items.find((i) => i.id === S.sel);
   if (it) {
     $('#iNum').oninput = (e) => { it.number = e.target.value; plan.querySelector(`[data-id="${it.id}"] span`).textContent = it.number; };
     if ($('#iSeats')) $('#iSeats').oninput = (e) => (it.seats = Math.min(18, Math.max(1, +e.target.value || 0)) || undefined);
     if ($('#iShape')) $('#iShape').onclick = () => { it.shape = it.shape === 'round' ? undefined : 'round'; render(); };
-    $('#iRot').onclick = () => { [it.w, it.h] = [it.h, it.w]; [it.x, it.y] = clampIn(planBox(S.draft, true), it, it.x, it.y); render(); };
+    $('#iRot').onclick = () => { if (it.type === 'bar') it.side = { t: 'r', r: 'b', b: 'l', l: 't' }[it.side || 't']; [it.w, it.h] = [it.h, it.w]; [it.x, it.y] = clampIn(planBox(S.draft, true), it, it.x, it.y); render(); };
     $('#iDel').onclick = () => { room.items = room.items.filter((i) => i !== it); S.sel = null; render(); };
     document.querySelectorAll('[data-sz]').forEach((b) => (b.onclick = () => {
       const f = planBox(S.draft, true), [k, s] = [b.dataset.sz[0], b.dataset.sz[1]], max = k === 'w' ? f.w : f.h;
@@ -792,7 +793,7 @@ function resModal(r0) {
     const lay = S.layout, rooms = lay.rooms, room = rooms[pickRoom] || rooms[0], bx = planBox(lay, false, room);
     const item = (it) => {
       const bookable = isBook(it);
-      const cls = ['it', it.type === 'billard' ? 'billard' : '', it.type === 'stool' ? 'stool' : '', it.shape === 'round' ? 'round' : '', bookable && busyAt(it.number, r.time, r.id) ? 'busy' : '', r.tables.includes(it.number) ? 'pick' : ''].join(' ');
+      const cls = ['it', it.type === 'billard' ? 'billard' : '', it.type === 'bar' ? 'bar bar-' + (it.side || 't') : '', it.type === 'stool' ? 'stool' : '', it.shape === 'round' ? 'round' : '', bookable && busyAt(it.number, r.time, r.id) ? 'busy' : '', r.tables.includes(it.number) ? 'pick' : ''].join(' ');
       return `<div class="${cls}" ${bookable ? `data-tb="${esc(it.number)}"` : ''} style="${itemStyle(it, bx)}">${chairsHTML(it)}<span>${esc(it.number)}</span></div>`;
     };
     m.innerHTML = `<div class="row" style="flex-wrap:nowrap"><button class="btn sm" id="tBack" aria-label="Retour">${ic('chevL')}</button><h2 class="grow">Choisir une table</h2><button class="btn sm" id="rAuto" title="Suggérer une table libre">${ic('wand')}</button></div>

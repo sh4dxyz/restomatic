@@ -324,3 +324,11 @@ input,select,textarea{font-size:16px}
 /* table libre : gris neutre (vert = installés, orange = réservée) */
 .it:not(.busy):not(.here):not(.pick):not(.billard) > span{color:var(--mut)}
 .plan.edit .it:not(.billard):not(.pick) > span{color:var(--ink)}
+
+/* bar : demi-ovale arrondi, plat contre le bord du plan */
+.it.bar{background:#a98467;border-color:#7d5f45;color:#fff;--chair:transparent;font-size:max(9px,calc(var(--u)*.6cqw));letter-spacing:calc(var(--u)*.05cqw)}
+.it.bar span{color:#fff!important}
+.it.bar-t{border-radius:50% 50% 0 0 / 100% 100% 0 0;border-bottom-width:0}
+.it.bar-r{border-radius:0 50% 50% 0 / 0 100% 100% 0;border-left-width:0}
+.it.bar-b{border-radius:0 0 50% 50% / 0 0 100% 100%;border-top-width:0}
+.it.bar-l{border-radius:50% 0 0 50% / 100% 0 0 100%;border-right-width:0}
