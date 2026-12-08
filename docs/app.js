@@ -103,13 +103,50 @@ function render() {
   $('#app').classList.toggle('edit', S.edit);
   bind();
 }
+const isBook = (i) => i.type === 'table' || i.type === 'stool';
+
+// Chaises autour d'une table : répartition sur les côtés (carré/rectangle) ou en cercle (rond)
+function chairsHTML(it) {
+  const n = it.type === 'table' ? Math.min(20, Math.max(0, it.seats || 0)) : 0;
+  if (!n) return '';
+  const U = 'var(--u)';
+  if (it.shape === 'round') {
+    const R = Math.min(it.w, it.h) / 2 + 0.15;
+    return Array.from({ length: n }, (_, i) => `<i class="ch" style="left:50%;top:50%;width:calc(${U}*.62cqw);height:calc(${U}*.3cqw);transform:translate(-50%,-50%) rotate(${(i * 360 / n).toFixed(1)}deg) translateY(calc(${U}*${-R}cqw))"></i>`).join('');
+  }
+  const wide = it.w > it.h, square = it.w === it.h;
+  const cap = { t: Math.max(1, it.w), b: Math.max(1, it.w), l: Math.max(1, it.h), r: Math.max(1, it.h) };
+  const tiers = square ? [['t', 'b', 'l', 'r']] : wide ? [['t', 'b'], ['l', 'r']] : [['l', 'r'], ['t', 'b']];
+  if (!square) { cap.l = wide ? 1 : cap.l; cap.r = wide ? 1 : cap.r; cap.t = wide ? cap.t : 1; cap.b = wide ? cap.b : 1; }
+  const cnt = { t: 0, b: 0, l: 0, r: 0 };
+  for (let k = 0; k < n; k++) {
+    let pick = null;
+    for (const tier of tiers) {
+      const open = tier.filter((s) => cnt[s] < cap[s]);
+      if (open.length) { pick = open.reduce((x, y) => (cnt[y] < cnt[x] ? y : x)); break; }
+    }
+    if (!pick) break;
+    cnt[pick]++;
+  }
+  const out = [];
+  for (const s of ['t', 'b', 'l', 'r']) for (let j = 0; j < cnt[s]; j++) {
+    const p = ((j + 0.5) / cnt[s] * 100).toFixed(2);
+    const st = s === 't' ? `left:${p}%;top:0;width:calc(${U}*.62cqw);height:calc(${U}*.3cqw);transform:translate(-50%,-85%)`
+      : s === 'b' ? `left:${p}%;top:100%;width:calc(${U}*.62cqw);height:calc(${U}*.3cqw);transform:translate(-50%,-15%)`
+      : s === 'l' ? `left:0;top:${p}%;width:calc(${U}*.3cqw);height:calc(${U}*.62cqw);transform:translate(-85%,-50%)`
+      : `left:100%;top:${p}%;width:calc(${U}*.3cqw);height:calc(${U}*.62cqw);transform:translate(-15%,-50%)`;
+    out.push(`<i class="ch" style="${st}"></i>`);
+  }
+  return out.join('');
+}
+
 function itemHTML(it) {
   const lay = curLayout();
-  const rs = it.type === 'table' ? tableRes(it.number) : [];
+  const rs = isBook(it) ? tableRes(it.number) : [];
   const first = rs[0];
-  const cls = ['it', it.type === 'billard' ? 'billard' : '', rs.length ? (rs.every((r) => r.arrived) ? 'here' : 'busy') : '', S.edit && S.sel === it.id ? 'sel' : ''].join(' ');
-  const sub = S.edit ? (it.type === 'table' && it.seats ? `<small>${it.seats} pl.</small>` : '') : first ? `<small>${fmtT(first.time)} · ${first.covers}p${rs.length > 1 ? ' +' + (rs.length - 1) : ''}</small>` : '';
-  return `<div class="${cls}" data-id="${it.id}" style="${tall() ? `left:${it.y / lay.rows * 100}%;top:${it.x / lay.cols * 100}%;width:${it.h / lay.rows * 100}%;height:${it.w / lay.cols * 100}%` : `left:${it.x / lay.cols * 100}%;top:${it.y / lay.rows * 100}%;width:${it.w / lay.cols * 100}%;height:${it.h / lay.rows * 100}%`}"><span>${esc(it.number)}</span>${sub}</div>`;
+  const cls = ['it', it.type === 'billard' ? 'billard' : '', it.type === 'stool' ? 'stool' : '', it.shape === 'round' ? 'round' : '', rs.length ? (rs.every((r) => r.arrived) ? 'here' : 'busy') : '', S.edit && S.sel === it.id ? 'sel' : ''].join(' ');
+  const sub = S.edit ? (it.type === 'table' && it.seats ? `<small>${it.seats} pl.</small>` : '') : first && it.type !== 'stool' ? `<small>${fmtT(first.time)} · ${first.covers}p${rs.length > 1 ? ' +' + (rs.length - 1) : ''}</small>` : '';
+  return `<div class="${cls}" data-id="${it.id}" style="left:${it.x / lay.cols * 100}%;top:${it.y / lay.rows * 100}%;width:${it.w / lay.cols * 100}%;height:${it.h / lay.rows * 100}%">${chairsHTML(it)}<span>${esc(it.number)}</span>${sub}</div>`;
 }
 function cardHTML(r) {
   return `<div class="card ${r.arrived ? 'here' : ''}" data-res="${r.id}"><div class="t">${fmtT(r.time)}</div>
@@ -121,11 +158,11 @@ function editorHTML(room) {
   const it = room.items.find((i) => i.id === S.sel);
   return `<div class="edpanel">
     <div class="edrow"><button class="btn sm grow" id="eCancel">${ic('x', 16)} Annuler</button><button class="btn sm pri grow" id="eSave">${ic('check', 16)} Enregistrer</button></div>
-    <div class="edrow"><button class="btn sm grow" id="eAddT">${ic('plus', 16)} Table</button><button class="btn sm grow" id="eAddR">${ic('plus', 16)} Rectangle</button></div>
+    <div class="edrow addrow"><button class="btn sm grow" id="eAddT">${ic('plus', 14)} Table</button><button class="btn sm grow" id="eAddO">${ic('plus', 14)} Ronde</button><button class="btn sm grow" id="eAddS">${ic('plus', 14)} Tabouret</button><button class="btn sm grow" id="eAddR">${ic('plus', 14)} Rect.</button></div>
     <div class="edsel ${it ? '' : 'none'}">${it ? `
       <div class="edrow"><label class="inl">N°<input id="iNum" value="${esc(it.number)}" style="width:84px"></label>
         ${it.type === 'table' ? `<label class="inl">Places<input id="iSeats" type="number" min="1" max="18" value="${it.seats || ''}" style="width:64px"></label>` : ''}
-        <span class="grow"></span><button class="btn sm danger" id="iDel" aria-label="Supprimer">${ic('trash', 18)}</button></div>
+        ${it.type === 'table' ? `<button class="btn sm" id="iShape">${it.shape === 'round' ? 'Rond' : 'Carré'}</button>` : ''}<span class="grow"></span><button class="btn sm danger" id="iDel" aria-label="Supprimer">${ic('trash', 18)}</button></div>
       <div class="edrow"><span class="step">Largeur <button class="btn sm" data-sz="w-">${ic('minus', 16)}</button><b>${it.w}</b><button class="btn sm" data-sz="w+">${ic('plus', 16)}</button></span>
         <span class="step">Hauteur <button class="btn sm" data-sz="h-">${ic('minus', 16)}</button><b>${it.h}</b><button class="btn sm" data-sz="h+">${ic('plus', 16)}</button></span></div>`
       : '<span class="mut">Touchez un élément pour le modifier, glissez-le pour le déplacer.</span>'}</div>
@@ -157,7 +194,7 @@ function bind() {
   if (S.edit) return bindEditor();
   document.querySelectorAll('.it').forEach((el) => {
     const it = curLayout().rooms[S.room].items.find((i) => i.id == el.dataset.id);
-    if (it.type === 'table') el.onclick = () => tableModal(it);
+    if (isBook(it)) el.onclick = () => tableModal(it);
   });
 }
 function bindEditor() {
@@ -180,7 +217,7 @@ function bindEditor() {
   $('#rName').oninput = (e) => (room.name = e.target.value);
   $('#eCancel').onclick = () => { S.edit = false; S.draft = null; render(); };
   $('#eSave').onclick = async () => {
-    const nums = S.draft.rooms.flatMap((r) => r.items.filter((i) => i.type === 'table').map((i) => i.number));
+    const nums = S.draft.rooms.flatMap((r) => r.items.filter((i) => i.type !== 'billard').map((i) => i.number));
     const dup = nums.find((n, i) => nums.indexOf(n) !== i);
     if (dup) return toast('Numéro de table en double : ' + dup);
     try { await api('/layout', 'PUT', { layout: S.draft }); S.edit = false; S.draft = null; toast('Plan enregistré'); load(); } catch (e) { toast(e.message); }
@@ -196,12 +233,16 @@ function bindEditor() {
     const [x, y] = (spots.find((s) => free(s[0], s[1])) || spots[0] || [0, 0]);
     const it = { id: nid(), x, y, ...o }; room.items.push(it); S.sel = it.id; render();
   };
+  const nextStool = () => { const ns = S.draft.rooms.flatMap((r) => r.items.map((i) => /^b\d+$/i.test(i.number) ? +i.number.slice(1) : 0)); return 'b' + (Math.max(0, ...ns) + 1); };
   $('#eAddT').onclick = () => add({ type: 'table', number: nextNum(), w: 2, h: 2, seats: 4 });
+  $('#eAddO').onclick = () => add({ type: 'table', shape: 'round', number: nextNum(), w: 3, h: 3, seats: 6 });
+  $('#eAddS').onclick = () => add({ type: 'stool', number: nextStool(), w: 1, h: 1, seats: 1 });
   $('#eAddR').onclick = () => add({ type: 'billard', number: 'Billard', w: 6, h: 4 });
   const it = room.items.find((i) => i.id === S.sel);
   if (it) {
     $('#iNum').oninput = (e) => { it.number = e.target.value; plan.querySelector(`[data-id="${it.id}"] span`).textContent = it.number; };
     if ($('#iSeats')) $('#iSeats').oninput = (e) => (it.seats = Math.min(18, Math.max(1, +e.target.value || 0)) || undefined);
+    if ($('#iShape')) $('#iShape').onclick = () => { it.shape = it.shape === 'round' ? undefined : 'round'; render(); };
     $('#iDel').onclick = () => { room.items = room.items.filter((i) => i !== it); S.sel = null; render(); };
     document.querySelectorAll('[data-sz]').forEach((b) => (b.onclick = () => {
       const [k, s] = [b.dataset.sz[0], b.dataset.sz[1]], max = k === 'w' ? S.draft.cols : S.draft.rows;
@@ -289,7 +330,7 @@ function tableModal(it) {
   $('#tNew').onclick = () => (S.me ? resModal({ tables: [it.number] }) : authModal());
 }
 
-function allTables() { return S.layout.rooms.flatMap((r) => r.items.filter((i) => i.type === 'table').map((i) => ({ ...i, room: r.name }))); }
+function allTables() { return S.layout.rooms.flatMap((r) => r.items.filter(isBook).map((i) => ({ ...i, room: r.name }))); }
 function busyAt(num, time, exceptId) { return svcRes().some((r) => r.id !== exceptId && r.tables.includes(num) && Math.abs(mins(r.time) - mins(time)) < 105); }
 function suggestTable(covers, time, exceptId) {
   const free = allTables().filter((t) => !busyAt(t.number, time, exceptId));
@@ -307,7 +348,7 @@ function resModal(r0) {
   m.classList.add('compact');
   const draw = () => {
     const rooms = S.layout.rooms, d = parseISO(S.date);
-    const tabs = (rooms[pickRoom] || rooms[0]).items.filter((i) => i.type === 'table');
+    const tabs = (rooms[pickRoom] || rooms[0]).items.filter(isBook);
     m.innerHTML = `<div class="row"><h2 class="grow">${isNew ? 'Réservation' : 'Modifier'} <small class="mut">${DAYS[d.getDay()].slice(0, 3)}. ${d.getDate()}/${d.getMonth() + 1} · ${S.svc === 'midi' ? 'midi' : 'soir'}</small></h2><button class="btn sm" id="rX" aria-label="Fermer">${ic("x")}</button></div>
     <div class="row" style="flex-wrap:nowrap;margin-top:6px">
       <div style="flex:1"><label>Heure</label><select id="rT">${sl.map((t) => `<option value="${t}" ${r.time === t ? 'selected' : ''}>${fmtT(t)}</option>`).join('')}</select></div>
