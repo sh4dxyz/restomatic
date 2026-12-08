@@ -26,6 +26,9 @@ async function api(path, method = 'GET', body) {
   return j;
 }
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), 2500); }
+const mqTall = window.matchMedia('(max-width:700px) and (orientation:portrait)');
+const tall = () => mqTall.matches;
+mqTall.addEventListener?.('change', () => { if (S.layout) render(); });
 const isAdmin = () => S.me?.role === 'admin';
 
 async function load(quiet) {
@@ -65,7 +68,7 @@ function render() {
     <div class="tabs">${['midi', 'soir'].map((s) => `<button class="tab ${S.svc === s ? 'on' : ''}" data-svc="${s}">${s === 'midi' ? '☀ Midi' : '🌙 Soir'} <span class="mut" style="color:inherit;opacity:.7">${fmtT(HOURS[s][0])}–${fmtT(HOURS[s][1])}</span></button>`).join('')}</div>
     ${!open ? `<div class="closed">${d.getDay() === 0 ? 'Fermé le dimanche' : 'Pas de service le samedi midi'}</div>` : ''}
     <div class="tabs">${lay.rooms.map((r, i) => `<button class="tab ${S.room === i ? 'on' : ''}" data-room="${i}">${esc(r.name)}</button>`).join('')}</div>
-    <div class="plan-wrap"><div class="plan-scroll"><div class="plan ${S.edit ? 'edit' : ''}" id="plan" style="aspect-ratio:${lay.cols}/${lay.rows};background-size:${100 / lay.cols}% ${100 / lay.rows}%">${room.items.map(itemHTML).join('')}</div></div>
+    <div class="plan-wrap"><div class="plan-scroll"><div class="plan ${S.edit ? 'edit' : ''}" id="plan" style="aspect-ratio:${tall() ? lay.rows : lay.cols}/${tall() ? lay.cols : lay.rows};--u:${100 / (tall() ? lay.rows : lay.cols)};background-size:${100 / (tall() ? lay.rows : lay.cols)}% ${100 / (tall() ? lay.cols : lay.rows)}%">${room.items.map(itemHTML).join('')}</div></div>
       ${S.edit ? editorHTML(room) : ''}</div>
     ${open && !S.edit ? `<div class="row" style="margin:12px 2px 0"><b class="grow">${list.length} réservation${list.length > 1 ? 's' : ''} · ${covers} couvert${covers > 1 ? 's' : ''}</b>
       <button class="btn sm" id="bPrint">Imprimer</button></div>
@@ -80,7 +83,7 @@ function itemHTML(it) {
   const first = rs[0];
   const cls = ['it', it.type === 'billard' ? 'billard' : '', rs.length ? (rs.every((r) => r.arrived) ? 'here' : 'busy') : '', S.edit && S.sel === it.id ? 'sel' : ''].join(' ');
   const sub = S.edit ? (it.type === 'table' && it.seats ? `<small>${it.seats} pl.</small>` : '') : first ? `<small>${fmtT(first.time)} · ${first.covers}p${rs.length > 1 ? ' +' + (rs.length - 1) : ''}</small>` : '';
-  return `<div class="${cls}" data-id="${it.id}" style="left:${it.x / lay.cols * 100}%;top:${it.y / lay.rows * 100}%;width:${it.w / lay.cols * 100}%;height:${it.h / lay.rows * 100}%"><span>${esc(it.number)}</span>${sub}</div>`;
+  return `<div class="${cls}" data-id="${it.id}" style="${tall() ? `left:${it.y / lay.rows * 100}%;top:${it.x / lay.cols * 100}%;width:${it.h / lay.rows * 100}%;height:${it.w / lay.cols * 100}%` : `left:${it.x / lay.cols * 100}%;top:${it.y / lay.rows * 100}%;width:${it.w / lay.cols * 100}%;height:${it.h / lay.rows * 100}%`}"><span>${esc(it.number)}</span>${sub}</div>`;
 }
 function cardHTML(r) {
   return `<div class="card ${r.arrived ? 'here' : ''}" data-res="${r.id}"><div class="t">${fmtT(r.time)}</div>
@@ -169,12 +172,17 @@ function bindEditor() {
     const m = room.items.find((i) => i.id == el.dataset.id);
     el.onpointerdown = (ev) => {
       ev.preventDefault(); el.setPointerCapture(ev.pointerId);
-      const r = plan.getBoundingClientRect(), cw = r.width / S.draft.cols, ch = r.height / S.draft.rows;
+      const T = tall(), r = plan.getBoundingClientRect();
+      const cw = r.width / (T ? S.draft.rows : S.draft.cols), ch = r.height / (T ? S.draft.cols : S.draft.rows);
       const sx = ev.clientX, sy = ev.clientY, ox = m.x, oy = m.y; let moved = false;
       el.onpointermove = (e) => {
-        const nx = Math.min(S.draft.cols - m.w, Math.max(0, ox + Math.round((e.clientX - sx) / cw)));
-        const ny = Math.min(S.draft.rows - m.h, Math.max(0, oy + Math.round((e.clientY - sy) / ch)));
-        if (nx !== m.x || ny !== m.y) { moved = true; m.x = nx; m.y = ny; el.style.left = nx / S.draft.cols * 100 + '%'; el.style.top = ny / S.draft.rows * 100 + '%'; }
+        const ddx = Math.round((e.clientX - sx) / cw), ddy = Math.round((e.clientY - sy) / ch);
+        const nx = Math.min(S.draft.cols - m.w, Math.max(0, ox + (T ? ddy : ddx)));
+        const ny = Math.min(S.draft.rows - m.h, Math.max(0, oy + (T ? ddx : ddy)));
+        if (nx !== m.x || ny !== m.y) {
+          moved = true; m.x = nx; m.y = ny;
+          el.style.left = (T ? ny / S.draft.rows : nx / S.draft.cols) * 100 + '%'; el.style.top = (T ? nx / S.draft.cols : ny / S.draft.rows) * 100 + '%';
+        }
       };
       el.onpointerup = () => { el.onpointermove = el.onpointerup = null; if (!moved || S.sel !== m.id) { S.sel = m.id; render(); } };
     };
