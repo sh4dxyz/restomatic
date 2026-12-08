@@ -263,3 +263,10 @@ input,select,textarea{font-size:16px}
 .roomtabs{margin:8px 0 0}
 .plan-scroll{touch-action:pan-y}
 .plan.edit{touch-action:none}
+
+/* saisie rapide compacte sur la ligne du résumé */
+.sumtxt{white-space:nowrap}
+.qmini{display:flex;align-items:center;gap:4px;flex:0 1 52%;min-width:130px}
+.qmini input{min-height:34px;height:34px;padding:2px 10px;border-radius:17px;font-size:16px}
+.qmini .btn.sm{min-height:34px;width:34px;padding:0;border-radius:50%;flex:none}
+.tlfoot.row{align-items:center}

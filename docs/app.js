@@ -308,14 +308,15 @@ function roomSwipe(el, onSwipe) {
   };
   el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
 }
+// Petit champ de saisie rapide (placé sur la ligne du résumé, à la place du gros champ en bas)
+const quickMini = () => (can('create') ? `<div class="qmini"><input id="quick" placeholder="Saisie rapide" aria-label="Saisie rapide : nom, personnes, heure, téléphone" enterkeyhint="go" autocomplete="off" autocapitalize="none"><button class="btn sm pri" id="bQuick" aria-label="Créer">${ic('plus', 16)}</button></div>` : '');
 function planHTML(open, lay, room, list) {
   const bx = planBox(lay, S.edit, room);
   const covers = list.reduce((a, r) => a + r.covers, 0);
   return `<div class="plan-wrap"><div class="plan-scroll"><div class="plan ${S.edit ? 'edit' : ''}" id="plan" style="--ar:${bx.w / bx.h};aspect-ratio:${bx.w}/${bx.h};--u:${100 / bx.w};background-size:${100 / bx.w}% ${100 / bx.h}%">${room.items.map((it) => itemHTML(it, bx)).join('')}</div></div>
       <div class="tabs roomtabs">${lay.rooms.map((r, i) => i).reverse().map((i) => roomTab(lay, i)).join('')}</div>
       ${S.edit ? editorHTML(room) : ''}</div>
-    ${open && !S.edit ? `<div class="row" style="margin:8px 2px 0;flex:none"><b class="grow">${list.length} réservation${list.length > 1 ? 's' : ''} · ${covers} couvert${covers > 1 ? 's' : ''}</b>
-      <button class="btn sm" id="bPrint">Imprimer</button></div>
+    ${open && !S.edit ? `<div class="row" style="margin:8px 2px 0;flex:none"><b class="grow sumtxt">${list.length} résa · ${covers} couv.</b>${quickMini()}</div>
       <div class="list listbox">${list.map(cardHTML).join('') || '<div class="mut">Aucune réservation pour ce service.</div>'}</div>` : ''}`;
 }
 
@@ -344,7 +345,7 @@ function render() {
     ${S.view !== 'stats' && !open ? `<div class="closed">${d.getDay() === 0 ? 'Fermé le dimanche' : 'Pas de service le samedi midi'}</div>` : ''}
     ${body}
   </main>
-  ${open && !S.edit && S.view !== 'stats' && can('create') && allowedViews().length ? `<div class="bar"><input id="quick" placeholder="Saisie rapide : Dupont 4 20h30 0612345678" enterkeyhint="go" autocomplete="off"><button class="btn pri" id="bQuick">${ic("plus")}</button></div>` : ''}`;
+  ${open && !S.edit && S.view === 'list' && can('create') && allowedViews().length ? `<div class="bar"><input id="quick" placeholder="Saisie rapide : Dupont 4 20h30 0612345678" enterkeyhint="go" autocomplete="off"><button class="btn pri" id="bQuick">${ic("plus")}</button></div>` : ''}`;
   $('#app').classList.toggle('edit', S.edit);
   const tw2 = $('.tlwrap');
   if (tw2) {
@@ -500,7 +501,7 @@ function timelineHTML() {
   const covers = L.reduce((a, r) => a + r.covers, 0);
   return `<div class="tlwrap" data-t0="${t0}"><div class="tlinner" style="width:${62 + W}px">
     <div class="tlrow tlhead"><div class="tlname">Table</div><div class="tltrack" style="width:${W}px">${hours.map((m) => `<span class="tlh" style="left:${(m - t0) * P}px">${pad((m / 60) % 24)}h</span>`).join('')}${now ? `<i class="tlnow" style="left:${(nowMin() - t0) * P}px"></i>` : ''}</div></div>${rows}</div></div>
-  <div class="tlfoot">${L.length} réservation${L.length > 1 ? 's' : ''} · ${covers} couvert${covers > 1 ? 's' : ''}</div>`;
+  <div class="tlfoot row" style="flex-wrap:nowrap;gap:8px"><b class="grow sumtxt">${L.length} résa · ${covers} couv.</b>${quickMini()}</div>`;
 }
 
 function editorHTML(room) {
@@ -549,7 +550,6 @@ function bind() {
   document.querySelectorAll('[data-svc]').forEach((b) => (b.onclick = () => { S.svc = b.dataset.svc; render(); }));
   document.querySelectorAll('[data-room]').forEach((b) => (b.onclick = () => { S.room = +b.dataset.room; S.sel = null; render(); }));
   document.querySelectorAll('[data-res]').forEach((b) => (b.onclick = () => { if (can('edit')) resModal(S.res.find((r) => r.id == b.dataset.res)); }));
-  if ($('#bPrint')) $('#bPrint').onclick = () => window.print();
   if ($('#quick')) {
     const q = () => { const v = $('#quick').value.trim(); quickEntry(v); };
     $('#bQuick').onclick = q; $('#quick').onkeydown = (e) => e.key === 'Enter' && q();
