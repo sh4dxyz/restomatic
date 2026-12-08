@@ -1,6 +1,6 @@
-:root{--bg:#f3f1ec;--card:#fff;--ink:#1f2a37;--mut:#6b7280;--line:#e2ded5;--acc:#c0392b;--free:#e8f3ea;--freeb:#6fae7c;--busy:#fde7c2;--busyb:#e0952b;--here:#c9ecd0;--bil:#2f6b4f;--hdr:#1f2a37;--line2:#cfc9bc}
-:root[data-theme="dark"]{--bg:#12161c;--card:#1c232c;--ink:#eceae4;--mut:#98a2b0;--line:#2d3744;--free:#1f3527;--busy:#4a3513;--here:#1f4a2c;--line2:#3d4a5a;color-scheme:dark}
-@media (prefers-color-scheme:dark){:root[data-theme="auto"]{--bg:#12161c;--card:#1c232c;--ink:#eceae4;--mut:#98a2b0;--line:#2d3744;--free:#1f3527;--busy:#4a3513;--here:#1f4a2c;color-scheme:dark}}
+:root{--bg:#f3f1ec;--card:#fff;--ink:#1f2a37;--mut:#6b7280;--line:#e2ded5;--acc:#c0392b;--free:#e9e8e3;--freeb:#b3afa3;--busy:#fde7c2;--busyb:#e0952b;--here:#c9ecd0;--bil:#2f6b4f;--hdr:#1f2a37;--line2:#cfc9bc}
+:root[data-theme="dark"]{--bg:#12161c;--card:#1c232c;--ink:#eceae4;--mut:#98a2b0;--line:#2d3744;--free:#2a323d;--freeb:#4b5767;--busy:#4a3513;--here:#1f4a2c;--line2:#3d4a5a;color-scheme:dark}
+@media (prefers-color-scheme:dark){:root[data-theme="auto"]{--bg:#12161c;--card:#1c232c;--ink:#eceae4;--mut:#98a2b0;--line:#2d3744;--free:#2a323d;--freeb:#4b5767;--busy:#4a3513;--here:#1f4a2c;color-scheme:dark}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;overflow:hidden;margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -320,3 +320,7 @@ input,select,textarea{font-size:16px}
 /* nom plus petit que l'heure pour bien les distinguer */
 .card.rc .t{font-size:1rem;font-weight:700}
 .rcn{font-size:.82rem;font-weight:600}
+
+/* table libre : gris neutre (vert = installés, orange = réservée) */
+.it:not(.busy):not(.here):not(.pick):not(.billard) > span{color:var(--mut)}
+.plan.edit .it:not(.billard):not(.pick) > span{color:var(--ink)}
