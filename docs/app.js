@@ -30,6 +30,7 @@ const ICONS = {
   download: '<path d="M12 3v12M7 10l5 5 5-5M4 21h16"/>',
   upload: '<path d="M12 15V3M7 8l5-5 5 5M4 21h16"/>',
   trash: '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/>',
+  rotate: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
   chevL: '<path d="M15 5l-7 7 7 7"/>',
   chevR: '<path d="M9 5l7 7-7 7"/>',
 };
@@ -158,11 +159,11 @@ function editorHTML(room) {
   const it = room.items.find((i) => i.id === S.sel);
   return `<div class="edpanel">
     <div class="edrow"><button class="btn sm grow" id="eCancel">${ic('x', 16)} Annuler</button><button class="btn sm pri grow" id="eSave">${ic('check', 16)} Enregistrer</button></div>
-    <div class="edrow addrow"><button class="btn sm grow" id="eAddT">${ic('plus', 14)} Table</button><button class="btn sm grow" id="eAddO">${ic('plus', 14)} Ronde</button><button class="btn sm grow" id="eAddS">${ic('plus', 14)} Tabouret</button><button class="btn sm grow" id="eAddR">${ic('plus', 14)} Rect.</button></div>
+    <div class="edrow addrow"><button class="btn sm grow" id="eAddT">${ic('plus', 14)} Table</button><button class="btn sm grow" id="eAddD">${ic('plus', 14)} Double</button><button class="btn sm grow" id="eAddO">${ic('plus', 14)} Ronde</button><button class="btn sm grow" id="eAddS">${ic('plus', 14)} Tabouret</button><button class="btn sm grow" id="eAddR">${ic('plus', 14)} Rect.</button></div>
     <div class="edsel ${it ? '' : 'none'}">${it ? `
-      <div class="edrow"><label class="inl">N°<input id="iNum" value="${esc(it.number)}" style="width:84px"></label>
-        ${it.type === 'table' ? `<label class="inl">Places<input id="iSeats" type="number" min="1" max="18" value="${it.seats || ''}" style="width:64px"></label>` : ''}
-        ${it.type === 'table' ? `<button class="btn sm" id="iShape">${it.shape === 'round' ? 'Rond' : 'Carré'}</button>` : ''}<span class="grow"></span><button class="btn sm danger" id="iDel" aria-label="Supprimer">${ic('trash', 18)}</button></div>
+      <div class="edrow"><label class="inl">N°<input id="iNum" value="${esc(it.number)}" style="width:66px"></label>
+        ${it.type === 'table' ? `<label class="inl">Places<input id="iSeats" type="number" min="1" max="18" value="${it.seats || ''}" style="width:56px"></label>` : ''}
+        ${it.type === 'table' ? `<button class="btn sm" id="iShape">${it.shape === 'round' ? 'Rond' : 'Carré'}</button>` : ''}<button class="btn sm" id="iRot" aria-label="Pivoter" title="Pivoter">${ic('rotate', 16)}</button><span class="grow"></span><button class="btn sm danger" id="iDel" aria-label="Supprimer">${ic('trash', 18)}</button></div>
       <div class="edrow"><span class="step">Largeur <button class="btn sm" data-sz="w-">${ic('minus', 16)}</button><b>${it.w}</b><button class="btn sm" data-sz="w+">${ic('plus', 16)}</button></span>
         <span class="step">Hauteur <button class="btn sm" data-sz="h-">${ic('minus', 16)}</button><b>${it.h}</b><button class="btn sm" data-sz="h+">${ic('plus', 16)}</button></span></div>`
       : '<span class="mut">Touchez un élément pour le modifier, glissez-le pour le déplacer.</span>'}</div>
@@ -235,6 +236,7 @@ function bindEditor() {
   };
   const nextStool = () => { const ns = S.draft.rooms.flatMap((r) => r.items.map((i) => /^b\d+$/i.test(i.number) ? +i.number.slice(1) : 0)); return 'b' + (Math.max(0, ...ns) + 1); };
   $('#eAddT').onclick = () => add({ type: 'table', number: nextNum(), w: 2, h: 2, seats: 4 });
+  $('#eAddD').onclick = () => add({ type: 'table', number: nextNum(), w: 4, h: 2, seats: 8 });
   $('#eAddO').onclick = () => add({ type: 'table', shape: 'round', number: nextNum(), w: 3, h: 3, seats: 6 });
   $('#eAddS').onclick = () => add({ type: 'stool', number: nextStool(), w: 1, h: 1, seats: 1 });
   $('#eAddR').onclick = () => add({ type: 'billard', number: 'Billard', w: 6, h: 4 });
@@ -243,6 +245,7 @@ function bindEditor() {
     $('#iNum').oninput = (e) => { it.number = e.target.value; plan.querySelector(`[data-id="${it.id}"] span`).textContent = it.number; };
     if ($('#iSeats')) $('#iSeats').oninput = (e) => (it.seats = Math.min(18, Math.max(1, +e.target.value || 0)) || undefined);
     if ($('#iShape')) $('#iShape').onclick = () => { it.shape = it.shape === 'round' ? undefined : 'round'; render(); };
+    $('#iRot').onclick = () => { [it.w, it.h] = [it.h, it.w]; it.x = Math.min(it.x, S.draft.cols - it.w); it.y = Math.min(it.y, S.draft.rows - it.h); render(); };
     $('#iDel').onclick = () => { room.items = room.items.filter((i) => i !== it); S.sel = null; render(); };
     document.querySelectorAll('[data-sz]').forEach((b) => (b.onclick = () => {
       const [k, s] = [b.dataset.sz[0], b.dataset.sz[1]], max = k === 'w' ? S.draft.cols : S.draft.rows;
