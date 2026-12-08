@@ -79,13 +79,13 @@ function render() {
   const covers = list.reduce((a, r) => a + r.covers, 0);
   $('#app').innerHTML = `
   <header>
-    <div class="row"><h1 class="grow">${esc(S.name)} <small class="wd">${DAYS[d.getDay()].slice(0, 3)}.</small></h1>
-      ${isAdmin() ? `<button class="btn sm ${S.edit ? 'on' : ''}" id="bEdit">${S.edit ? `${ic("check")} Mode éditeur` : `${ic("pencil")} Éditeur`}</button>` : ''}
+    <div class="row hrow"><h1 class="grow">${esc(S.name)}</h1>
+      ${isAdmin() ? `<button class="btn sm ${S.edit ? 'on' : ''}" id="bEdit">${ic(S.edit ? 'check' : 'pencil')} Éditeur</button>` : ''}
       ${isAdmin() ? `<button class="btn sm" id="bAdmin">${ic("settings")}</button>` : ''}
-      <button class="btn sm" id="bUser">${S.me ? `${ic("user")} ` + esc(S.me.username) : 'Connexion'}</button></div>
+      <button class="btn sm" id="bUser">${S.me ? `${ic("user")}<span class="uname">${esc(S.me.username)}</span>` : 'Connexion'}</button></div>
     <div class="row" style="margin-top:6px;flex-wrap:nowrap">
       <button class="btn sm" id="bPrev">${ic("chevL")}</button>
-      <input type="date" id="dDate" value="${S.date}" style="width:auto;flex:1">
+      <label class="datebox"><span class="wd2">${DAYS[d.getDay()].slice(0, 3)}.</span><input type="date" id="dDate" value="${S.date}"></label>
       <button class="btn sm" id="bNext">${ic("chevR")}</button>
       <button class="btn sm" id="bToday">Auj.</button></div>
   </header>
