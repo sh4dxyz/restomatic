@@ -6,7 +6,7 @@ html,body{height:100%;overflow:hidden;margin:0;background:var(--bg);color:var(--
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 #app{display:flex;flex-direction:column;height:100vh;height:100dvh}
-header{background:var(--hdr);color:#fff;padding:calc(env(safe-area-inset-top) + 6px) 10px 6px;flex:none}
+header{background:var(--card);color:var(--ink);border-bottom:1px solid var(--line);padding:calc(env(safe-area-inset-top) + 6px) 10px 6px;flex:none}
 h1 .wd{font-weight:400;opacity:.7;font-size:.8rem}
 .row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .grow{flex:1}
@@ -15,9 +15,9 @@ h1{font-size:1.15rem;margin:0}
 .btn.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
 .btn.sm{min-height:36px;padding:6px 10px}
 .btn.danger{color:var(--acc);border-color:var(--acc)}
-header .btn{background:#2d3a4a;border-color:#3b4a5d;color:#fff}
+header .btn{background:var(--bg);border-color:var(--line);color:var(--ink)}
 header .btn.on{background:#f5b94a;color:#1f2a37;border-color:#f5b94a;font-weight:700}
-header input[type=date]{background:#2d3a4a;color:#fff;border:1px solid #3b4a5d;border-radius:10px;padding:8px;min-height:44px;color-scheme:dark}
+header input[type=date]{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px;min-height:44px}
 main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:6px 8px 0;display:flex;flex-direction:column;overflow:hidden}
 #app.edit main{overflow:auto;padding-bottom:12px}
 .listbox{flex:1;min-height:0;overflow:auto;align-content:start;margin-top:6px}
