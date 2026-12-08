@@ -39,6 +39,8 @@ const ICONS = {
   flag: '<path d="M5 21V4M5 4h12l-2 4 2 4H5"/>',
   armchair: '<path d="M5 11V8a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v3"/><path d="M3 13a2 2 0 0 1 4 0v2h10v-2a2 2 0 0 1 4 0v5H3z"/><path d="M6 18v2M18 18v2"/>',
   users: '<circle cx="9" cy="8" r="3.5"/><path d="M2 20a7 7 0 0 1 14 0"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14a5 5 0 0 1 5 5"/>',
+  chart: '<path d="M4 20V11M10 20V4M16 20v-6M22 20H2"/>',
+  refresh: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
   chevL: '<path d="M15 5l-7 7 7 7"/>',
   chevR: '<path d="M9 5l7 7-7 7"/>',
 };
@@ -49,7 +51,7 @@ const getTheme = () => { try { return localStorage.getItem('theme') || 'light'; 
 const setTheme = (t) => { document.documentElement.dataset.theme = t; try { localStorage.setItem('theme', t); } catch {} };
 const themeHTML = () => `<label>Thème d’affichage</label><div class="row" style="flex-wrap:nowrap">${[['light', 'Clair', 'sun'], ['dark', 'Sombre', 'moon'], ['auto', 'Auto', 'settings']].map(([k, n, i]) => `<button class="tab ${getTheme() === k ? 'on' : ''}" data-theme="${k}">${ic(i, 16)} ${n}</button>`).join('')}</div>`;
 const bindTheme = (root) => root.querySelectorAll('[data-theme]').forEach((b) => (b.onclick = () => { setTheme(b.dataset.theme); root.querySelectorAll('[data-theme]').forEach((x) => x.classList.toggle('on', x === b)); }));
-const S = { view: (() => { try { return localStorage.getItem('view') || 'plan'; } catch { return 'plan'; } })(), listTab: 'res', sig: '', lastKey: '', date: iso(new Date()), svc: new Date().getHours() < 16 ? 'midi' : 'soir', room: 0, me: null, name: 'The Post', layout: null, res: [], edit: false, draft: null, sel: null, busy: false };
+const S = { stat: { period: 'week', anchor: iso(new Date()), key: '', rows: [], loading: false, err: '' }, view: (() => { try { return localStorage.getItem('view') || 'plan'; } catch { return 'plan'; } })(), listTab: 'res', sig: '', lastKey: '', date: iso(new Date()), svc: new Date().getHours() < 16 ? 'midi' : 'soir', room: 0, me: null, name: 'The Post', layout: null, res: [], edit: false, draft: null, sel: null, busy: false };
 if (!svcOpen(S.date, S.svc) && svcOpen(S.date, 'soir')) S.svc = 'soir';
 
 async function api(path, method = 'GET', body) {
@@ -74,7 +76,7 @@ function setView(v) {
 function closeDrawer() { const d = $('#drawer'); d.classList.remove('open'); setTimeout(() => { d.hidden = true; d.innerHTML = ''; }, 200); }
 function openDrawer() {
   const d = $('#drawer'); d.hidden = false;
-  const items = [['plan', 'Floor Plan', 'layout'], ['list', 'Liste', 'list'], ['timeline', 'Timeline', 'gantt']];
+  const items = [['plan', 'Floor Plan', 'layout'], ['list', 'Liste', 'list'], ['timeline', 'Timeline', 'gantt'], ['stats', 'Statistiques', 'chart']];
   d.innerHTML = `<div class="dback"></div><nav class="dnav"><div class="dtitle">${esc(S.name)}</div>${items.map(([k, n, i]) => `<button class="ditem ${S.view === k ? 'on' : ''}" data-v="${k}">${ic(i, 20)} ${n}</button>`).join('')}</nav>`;
   requestAnimationFrame(() => d.classList.add('open'));
   d.querySelector('.dback').onclick = closeDrawer;
@@ -110,6 +112,88 @@ const fmtDur = (m) => (m < 60 ? m + 'm' : Math.floor(m / 60) + 'h' + pad(m % 60)
 function tableRes(num) { return svcRes().filter((r) => r.tables.includes(num) && statusOf(r) !== 'finished'); }
 function curLayout() { return S.edit ? S.draft : S.layout; }
 
+// ---------- Vue Statistiques ----------
+const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+function periodRange(p, anchor) {
+  const d = parseISO(anchor);
+  if (p === 'day') return [anchor, anchor];
+  if (p === 'week') { const w = (d.getDay() + 6) % 7, a = new Date(d.getFullYear(), d.getMonth(), d.getDate() - w), b = new Date(a.getFullYear(), a.getMonth(), a.getDate() + 6); return [iso(a), iso(b)]; }
+  return [iso(new Date(d.getFullYear(), d.getMonth(), 1)), iso(new Date(d.getFullYear(), d.getMonth() + 1, 0))];
+}
+function shiftAnchor(p, anchor, dir) {
+  const d = parseISO(anchor);
+  if (p === 'day') return iso(new Date(d.getFullYear(), d.getMonth(), d.getDate() + dir));
+  if (p === 'week') return iso(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 7 * dir));
+  return iso(new Date(d.getFullYear(), d.getMonth() + dir, 1));
+}
+function periodLabel(p, anchor) {
+  const [a, b] = periodRange(p, anchor).map(parseISO);
+  if (p === 'day') return `${DAYS[a.getDay()]} ${a.getDate()} ${MOIS[a.getMonth()]} ${a.getFullYear()}`;
+  if (p === 'week') return `${a.getDate()} ${MOIS[a.getMonth()]} – ${b.getDate()} ${MOIS[b.getMonth()]} ${b.getFullYear()}`;
+  return `${['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'][a.getMonth()]} ${a.getFullYear()}`;
+}
+async function loadStats(force) {
+  const st = S.stat, [from, to] = periodRange(st.period, st.anchor), key = `${st.period}|${from}|${to}`;
+  if (!force && st.key === key) return;
+  st.key = key; st.loading = true; st.err = ''; render();
+  try { st.rows = (await api(`/stats?from=${from}&to=${to}`)).rows; } catch (e) { st.err = e.message; st.rows = []; }
+  st.loading = false; render();
+}
+function bars(items, opt = {}) {
+  const max = Math.max(1, ...items.map((i) => i.v));
+  const showVal = items.length <= 12;
+  return `<div class="bars ${opt.cls || ''}">${items.map((i) => `<div class="bar1" title="${esc(i.title || i.l)} : ${i.v}"><span class="bv">${showVal && i.v ? i.v : ''}</span><div class="bcol"><i style="height:${Math.round(i.v / max * 100)}%"></i></div><span class="bl">${esc(i.l)}</span></div>`).join('')}</div>`;
+}
+function statsHTML() {
+  const st = S.stat, [from, to] = periodRange(st.period, st.anchor), today = iso(new Date());
+  const head = `<div class="row" style="flex:none;flex-wrap:nowrap;gap:6px;margin:4px 0"><div class="lseg" style="display:flex;flex:1;margin:0">${[['day', 'Jour'], ['week', 'Semaine'], ['month', 'Mois']].map(([k, n]) => `<button class="tab ${st.period === k ? 'on' : ''}" data-sp="${k}">${n}</button>`).join('')}</div><button class="btn sm" id="stRef" aria-label="Actualiser">${ic('refresh', 18)}</button></div>
+    <div class="row" style="flex:none;flex-wrap:nowrap;gap:6px;margin-bottom:6px"><button class="btn sm" id="stPrev" aria-label="Précédent">${ic('chevL')}</button><div class="grow stlabel">${periodLabel(st.period, st.anchor)}</div><button class="btn sm" id="stNext" aria-label="Suivant">${ic('chevR')}</button></div>`;
+  if (!S.me) return head + '<div class="closed">Connectez-vous (rouage ⚙) pour voir les statistiques.</div>';
+  if (st.loading && !st.rows.length) return head + '<div class="closed">Chargement…</div>';
+  if (st.err) return head + `<div class="closed">${esc(st.err)}</div>`;
+  const rows = st.rows;
+  if (!rows.length) return head + '<div class="closed">Aucune réservation sur cette période.</div>';
+  const covers = rows.reduce((a, r) => a + r.covers, 0);
+  const past = rows.filter((r) => r.date < today), noshow = past.filter((r) => statusOf(r) === 'booked');
+  const durs = rows.filter((r) => r.seated_at && r.finished_at).map((r) => Math.round((r.finished_at - r.seated_at) / 60000)).filter((x) => x >= 10 && x <= 300);
+  const avg = durs.length ? Math.round(durs.reduce((a, b) => a + b, 0) / durs.length) : 0;
+  const midi = rows.filter((r) => svcOf(r.time) === 'midi').reduce((a, r) => a + r.covers, 0), soir = covers - midi;
+  const done = rows.filter((r) => statusOf(r) === 'finished').length, seated = rows.filter((r) => statusOf(r) === 'seated').length;
+  // couverts par jour (ou par heure pour une journée)
+  let timeline;
+  if (st.period === 'day') {
+    const h = {}; rows.forEach((r) => { const k = +r.time.slice(0, 2); h[k] = (h[k] || 0) + r.covers; });
+    const hs = Object.keys(h).map(Number).sort((a, b) => a - b);
+    timeline = hs.length ? `<h4>Couverts par heure d’arrivée</h4>${bars(hs.map((k) => ({ l: k + 'h', v: h[k] })))}` : '';
+  } else {
+    const days = []; for (let d = parseISO(from); iso(d) <= to; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) days.push(iso(d));
+    const by = {}; rows.forEach((r) => (by[r.date] = (by[r.date] || 0) + r.covers));
+    timeline = `<h4>Couverts par jour</h4>${bars(days.map((d) => { const dt = parseISO(d); return { l: st.period === 'week' ? DAYS[dt.getDay()].slice(0, 1).toUpperCase() : (dt.getDate() % 5 === 1 || days.length <= 8 ? String(dt.getDate()) : ''), v: by[d] || 0, title: `${DAYS[dt.getDay()]} ${dt.getDate()}` }; }), { cls: days.length > 10 ? 'dense' : '' })}`;
+  }
+  // heures de pointe (si on n'est pas déjà en vue jour)
+  let peak = '';
+  if (st.period !== 'day') {
+    const h = {}; rows.forEach((r) => { const k = +r.time.slice(0, 2); h[k] = (h[k] || 0) + r.covers; });
+    const hs = Object.keys(h).map(Number).sort((a, b) => a - b);
+    peak = `<h4>Heures de pointe (couverts)</h4>${bars(hs.map((k) => ({ l: k + 'h', v: h[k] })))}`;
+  }
+  // clients les plus fidèles
+  const cl = {};
+  rows.filter((r) => statusOf(r) !== 'booked').forEach((r) => {
+    const key = (r.name || '').trim().toLowerCase() || r.phone; if (!key) return;
+    const o = cl[key] || (cl[key] = { name: r.name || r.phone, n: 0, c: 0 }); o.n++; o.c += r.covers;
+  });
+  const top = Object.values(cl).sort((a, b) => b.n - a.n || b.c - a.c).slice(0, 5);
+  const kpi = (v, l) => `<div class="kpi"><b>${v}</b><span>${l}</span></div>`;
+  return head + `<div class="stbody">
+    <div class="kpis">${kpi(rows.length, 'réservations')}${kpi(covers, 'couverts')}${kpi((covers / rows.length).toFixed(1).replace('.', ','), 'couverts / résa')}${kpi(avg ? fmtDur(avg) : '—', 'durée moyenne du repas')}${kpi(past.length ? Math.round(noshow.length / past.length * 100) + ' %' : '—', 'non venus (jours passés)')}${kpi(`${seated + done}`, 'installés ou terminés')}</div>
+    ${timeline}
+    <h4>Midi / Soir (couverts)</h4>${bars([{ l: 'Midi', v: midi }, { l: 'Soir', v: soir }], { cls: 'wide' })}
+    ${peak}
+    ${top.length ? `<h4>Clients les plus fidèles</h4><div class="toplist">${top.map((t, i) => `<div class="toprow"><span class="rk">${i + 1}</span><b class="grow">${esc(t.name)}</b><span class="mut">${t.n} visite${t.n > 1 ? 's' : ''} · ${t.c} couv.</span></div>`).join('')}</div>` : ''}
+    <p class="mut" style="font-size:.8rem">« Non venus » = réservations restées « À venir » sur un jour passé. Pensez à marquer Installé / Terminé pendant le service pour avoir des durées exactes.</p></div>`;
+}
+
 function planHTML(open, lay, room, list) {
   const covers = list.reduce((a, r) => a + r.covers, 0);
   return `<div class="tabs">${lay.rooms.map((r, i) => [r, i]).reverse().map(([r, i]) => `<button class="tab ${S.room === i ? 'on' : ''}" data-room="${i}">${esc(r.name)}</button>`).join('')}</div>
@@ -127,24 +211,24 @@ function render() {
   const key = S.view + S.svc + S.date, same = key === S.lastKey;
   const tw = $('.tlwrap'), keep = { x: tw?.scrollLeft, y: tw?.scrollTop, l: [...document.querySelectorAll('.lbody')].map((e) => e.scrollTop) };
   S.lastKey = key;
-  const body = !open ? '' : S.view === 'list' ? listHTML() : S.view === 'timeline' ? timelineHTML() : planHTML(open, lay, room, list);
+  const body = S.view === 'stats' ? statsHTML() : !open ? '' : S.view === 'list' ? listHTML() : S.view === 'timeline' ? timelineHTML() : planHTML(open, lay, room, list);
   $('#app').innerHTML = `
   <header>
     <div class="row hrow"><button class="btn sm" id="bMenu" aria-label="Menu">${ic('menu', 22)}</button><span class="grow"></span>
       ${isAdmin() && S.view === 'plan' ? `<button class="btn sm ${S.edit ? 'on' : ''}" id="bEdit">${ic(S.edit ? 'check' : 'pencil')} Éditeur</button>` : ''}
       <button class="btn sm" id="bSettings" aria-label="Paramètres">${ic("settings", 20)}</button></div>
-    <div class="row" style="margin-top:6px;flex-wrap:nowrap">
+    ${S.view === 'stats' ? '' : `<div class="row" style="margin-top:6px;flex-wrap:nowrap">
       <button class="btn sm" id="bPrev">${ic("chevL")}</button>
       <label class="datebox"><span class="wd2">${DAYS[d.getDay()].slice(0, 3)}.</span><input type="date" id="dDate" value="${S.date}"></label>
       <button class="btn sm" id="bNext">${ic("chevR")}</button>
-      <button class="btn sm" id="bToday">Auj.</button></div>
+      <button class="btn sm" id="bToday">Auj.</button></div>`}
   </header>
   <main class="v-${S.view}">
-    <div class="tabs">${['midi', 'soir'].map((s) => `<button class="tab ${S.svc === s ? 'on' : ''}" data-svc="${s}">${s === 'midi' ? `${ic("sun")} Midi` : `${ic("moon")} Soir`}</button>`).join('')}</div>
-    ${!open ? `<div class="closed">${d.getDay() === 0 ? 'Fermé le dimanche' : 'Pas de service le samedi midi'}</div>` : ''}
+    ${S.view === 'stats' ? '' : `<div class="tabs">${['midi', 'soir'].map((s) => `<button class="tab ${S.svc === s ? 'on' : ''}" data-svc="${s}">${s === 'midi' ? `${ic("sun")} Midi` : `${ic("moon")} Soir`}</button>`).join('')}</div>`}
+    ${S.view !== 'stats' && !open ? `<div class="closed">${d.getDay() === 0 ? 'Fermé le dimanche' : 'Pas de service le samedi midi'}</div>` : ''}
     ${body}
   </main>
-  ${open && !S.edit ? `<div class="bar"><input id="quick" placeholder="Saisie rapide : Dupont 4 20h30 0612345678" enterkeyhint="go" autocomplete="off"><button class="btn pri" id="bQuick">${ic("plus")}</button></div>` : ''}`;
+  ${open && !S.edit && S.view !== 'stats' ? `<div class="bar"><input id="quick" placeholder="Saisie rapide : Dupont 4 20h30 0612345678" enterkeyhint="go" autocomplete="off"><button class="btn pri" id="bQuick">${ic("plus")}</button></div>` : ''}`;
   $('#app').classList.toggle('edit', S.edit);
   const tw2 = $('.tlwrap');
   if (tw2) {
@@ -155,6 +239,7 @@ function render() {
     }
   }
   if (same) document.querySelectorAll('.lbody').forEach((e, i) => (e.scrollTop = keep.l[i] || 0));
+  if (S.view === 'stats' && S.me) { const [f, t] = periodRange(S.stat.period, S.stat.anchor); if (S.stat.key !== `${S.stat.period}|${f}|${t}`) loadStats(); }
   bind();
 }
 const isBook = (i) => i.type === 'table' || i.type === 'stool';
@@ -302,10 +387,14 @@ function bind() {
     resModal({ time: t, tables: tr.dataset.tbl ? [tr.dataset.tbl] : [] });
   }));
   if ($('#bEdit')) $('#bEdit').onclick = () => { if (S.edit) return; S.edit = true; S.draft = JSON.parse(JSON.stringify(S.layout)); S.sel = null; render(); };
+  document.querySelectorAll('[data-sp]').forEach((b) => (b.onclick = () => { S.stat.period = b.dataset.sp; S.stat.rows = []; loadStats(); }));
+  if ($('#stPrev')) { $('#stPrev').onclick = () => { S.stat.anchor = shiftAnchor(S.stat.period, S.stat.anchor, -1); S.stat.rows = []; loadStats(); }; $('#stNext').onclick = () => { S.stat.anchor = shiftAnchor(S.stat.period, S.stat.anchor, 1); S.stat.rows = []; loadStats(); }; $('#stRef').onclick = () => loadStats(true); }
   const go = (n) => { S.date = iso(new Date(parseISO(S.date).getTime() + n * 864e5 + 36e5)); load(); };
-  $('#bPrev').onclick = () => go(-1); $('#bNext').onclick = () => go(1);
-  $('#bToday').onclick = () => { S.date = iso(new Date()); load(); };
-  $('#dDate').onchange = (e) => { if (e.target.value) { S.date = e.target.value; load(); } };
+  if ($('#bPrev')) {
+    $('#bPrev').onclick = () => go(-1); $('#bNext').onclick = () => go(1);
+    $('#bToday').onclick = () => { S.date = iso(new Date()); load(); };
+    $('#dDate').onchange = (e) => { if (e.target.value) { S.date = e.target.value; load(); } };
+  }
   document.querySelectorAll('[data-svc]').forEach((b) => (b.onclick = () => { S.svc = b.dataset.svc; render(); }));
   document.querySelectorAll('[data-room]').forEach((b) => (b.onclick = () => { S.room = +b.dataset.room; S.sel = null; render(); }));
   document.querySelectorAll('[data-res]').forEach((b) => (b.onclick = () => resModal(S.res.find((r) => r.id == b.dataset.res))));

@@ -144,6 +144,13 @@ async function api(req, res, url) {
     if (clean(b.name, 60)) setSet('name', clean(b.name, 60));
     return json(res, 200, { ok: true });
   }
+  if (p === '/api/stats' && m === 'GET') {
+    need(me);
+    const from = url.searchParams.get('from') || '', to = url.searchParams.get('to') || '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || (Date.parse(to) - Date.parse(from)) / 864e5 > 400) return json(res, 400, { error: 'Période invalide' });
+    const rows = db.prepare('SELECT id,date,time,tables,covers,name,phone,status,seated_at,finished_at FROM reservations WHERE date BETWEEN ? AND ? ORDER BY date,time').all(from, to).map(rowRes);
+    return json(res, 200, { rows });
+  }
   if (p === '/api/contacts' && m === 'GET') {
     const q = clean(url.searchParams.get('q'), 40).toLowerCase();
     const rows = db.prepare('SELECT name,phone,count FROM contacts ORDER BY count DESC,last DESC LIMIT 500').all();
