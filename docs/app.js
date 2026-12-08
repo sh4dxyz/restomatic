@@ -445,8 +445,8 @@ const peopleHTML = (n) => `<span class="ppl" role="img" aria-label="${n} personn
 function cardHTML(r) {
   const st = statusOf(r);
   const tel = String(r.phone || '').replace(/[^\d+]/g, '');
-  const tables = r.tables.length ? `<span class="pill">${r.tables.length > 1 ? 'Tables' : 'Table'} ${r.tables.map(esc).join(' · ')}</span>` : '';
-  const phone = r.phone ? (tel ? `<a class="pill phone" href="tel:${tel}" aria-label="Appeler ${esc(r.phone)}">${ic('phone', 13)}${esc(r.phone)}</a>` : `<span class="pill">${esc(r.phone)}</span>`) : '';
+  const tables = r.tables.length ? `<span class="pill" title="Table${r.tables.length > 1 ? 's' : ''} ${r.tables.map(esc).join(', ')}">Table ${esc(r.tables[0])}${r.tables.length > 1 ? ' +' + (r.tables.length - 1) : ''}</span>` : '';
+  const phone = r.phone ? (tel ? `<a class="pill phone" href="tel:${tel}" aria-label="Appeler ${esc(r.phone)}">${ic('phone', 13)}<span class="ptx">${esc(r.phone)}</span></a>` : `<span class="pill">${esc(r.phone)}</span>`) : '';
   return `<div class="card rc ${st === 'seated' ? 'here' : ''} ${st === 'finished' ? 'fin' : ''}" data-res="${r.id}"><div class="t">${fmtT(r.time)}</div>
     <div class="rcmid"><div class="rc1"><b class="rcn">${esc(r.name) || '—'}</b>${peopleHTML(r.covers)}${tables || phone ? `<span class="rcsub">${tables}${phone}</span>` : ''}</div>${r.notes ? `<div class="rcnote">${esc(r.notes)}</div>` : ''}</div>${st === 'seated' ? ic('checkc', 18) : st === 'finished' ? ic('flag', 18) : ''}</div>`;
 }
