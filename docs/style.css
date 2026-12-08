@@ -1,10 +1,12 @@
 :root{--bg:#f3f1ec;--card:#fff;--ink:#1f2a37;--mut:#6b7280;--line:#e2ded5;--acc:#c0392b;--free:#e8f3ea;--freeb:#6fae7c;--busy:#fde7c2;--busyb:#e0952b;--here:#c9ecd0;--bil:#2f6b4f;--hdr:#1f2a37}
 @media (prefers-color-scheme:dark){:root{--bg:#12161c;--card:#1c232c;--ink:#eceae4;--mut:#98a2b0;--line:#2d3744;--free:#1f3527;--busy:#4a3513;--here:#1f4a2c}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+html,body{height:100%;overflow:hidden;margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
-header{background:var(--hdr);color:#fff;padding:calc(env(safe-area-inset-top) + 8px) 12px 8px;position:sticky;top:0;z-index:5}
+#app{display:flex;flex-direction:column;height:100vh;height:100dvh}
+header{background:var(--hdr);color:#fff;padding:calc(env(safe-area-inset-top) + 6px) 10px 6px;flex:none}
+h1 .wd{font-weight:400;opacity:.7;font-size:.8rem}
 .row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .grow{flex:1}
 h1{font-size:1.15rem;margin:0}
@@ -15,13 +17,17 @@ h1{font-size:1.15rem;margin:0}
 header .btn{background:#2d3a4a;border-color:#3b4a5d;color:#fff}
 header .btn.on{background:#f5b94a;color:#1f2a37;border-color:#f5b94a;font-weight:700}
 header input[type=date]{background:#2d3a4a;color:#fff;border:1px solid #3b4a5d;border-radius:10px;padding:8px;min-height:44px;color-scheme:dark}
-main{max-width:1100px;margin:0 auto;padding:10px 10px 110px}
-.tabs{display:flex;gap:6px;margin:6px 0}
-.tab{flex:1;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-weight:600}
+main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:6px 8px 0;display:flex;flex-direction:column;overflow:hidden}
+#app.edit main{overflow:auto;padding-bottom:12px}
+.listbox{flex:1;min-height:0;overflow:auto;align-content:start;margin-top:6px}
+.tabs{flex:none}
+.plan-wrap{flex:none}
+.tabs{display:flex;gap:6px;margin:4px 0}
+.tab{flex:1;padding:7px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-weight:600}
 .tab.on{background:var(--ink);color:var(--bg)}
 .plan-wrap{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px}
 .plan-scroll{border-radius:10px}
-.plan{position:relative;width:100%;container-type:inline-size;border-radius:10px;background:#faf8f3;touch-action:manipulation;overflow:hidden}
+.plan{position:relative;width:min(100%,calc((100vh - 330px) * var(--ar)));width:min(100%,calc((100dvh - 330px) * var(--ar)));min-width:260px;max-width:100%;margin:0 auto;container-type:inline-size;border-radius:10px;background:#faf8f3;touch-action:manipulation;overflow:hidden}
 @media (prefers-color-scheme:dark){.plan{background:#232b35}}
 .plan.edit{background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);}
 .it{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:calc(var(--u)*.3cqw);border:calc(var(--u)*.09cqw) solid var(--freeb);background:var(--free);font-weight:700;font-size:max(10px,calc(var(--u)*.72cqw));line-height:1.1;user-select:none;-webkit-user-select:none;overflow:hidden;text-align:center;padding:0}
@@ -37,13 +43,13 @@ main{max-width:1100px;margin:0 auto;padding:10px 10px 110px}
 .card.here{background:var(--here)}
 .pill{display:inline-block;background:var(--bg);border:1px solid var(--line);border-radius:99px;padding:1px 9px;font-size:.85rem;margin-right:4px}
 .mut{color:var(--mut);font-size:.9rem}
-.bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:8px 10px calc(env(safe-area-inset-bottom) + 8px);display:flex;gap:8px;z-index:6}
+.bar{flex:none;background:var(--card);border-top:1px solid var(--line);padding:8px 10px calc(env(safe-area-inset-bottom) + 8px);display:flex;gap:8px;z-index:6}
 .bar input{flex:1;min-width:0}
 input,select,textarea{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);min-height:44px}
 label{display:block;font-size:.85rem;color:var(--mut);margin:10px 0 4px}
 #overlay{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:20;display:flex;align-items:flex-end;justify-content:center}
 #overlay[hidden],#toast[hidden]{display:none}
-.modal{background:var(--card);width:100%;max-width:520px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 16px calc(env(safe-area-inset-bottom) + 16px)}
+.modal{background:var(--card);width:100%;max-width:520px;max-height:100dvh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 16px calc(env(safe-area-inset-bottom) + 16px)}
 @media (min-width:700px){#overlay{align-items:center}.modal{border-radius:18px}}
 .modal h2{margin:0 0 4px;font-size:1.2rem}
 .stepper{display:flex;align-items:center;gap:10px}
@@ -64,3 +70,16 @@ label{display:block;font-size:.85rem;color:var(--mut);margin:10px 0 4px}
 @media print{header,.bar,.tabs,.btn,.plan-wrap,#toast{display:none!important}main{padding:0}}
 
 @media (max-width:700px){.it small{display:none}main{padding-left:4px;padding-right:4px}.plan-wrap{padding:3px;border-radius:10px}.tabs,.list,.edpanel{margin-left:6px;margin-right:6px}}
+
+.modal.compact{padding:12px 14px calc(env(safe-area-inset-bottom) + 12px)}
+.modal.compact h2{font-size:1.05rem}
+.modal.compact label{margin:6px 0 3px}
+.modal.compact .stepper{gap:6px}.modal.compact .stepper b{font-size:1.3rem;min-width:30px}.modal.compact .stepper .btn{width:42px;height:42px;min-height:0;font-size:1.3rem}
+.modal.compact input,.modal.compact select{min-height:42px;padding:8px 10px}
+.modal.compact .btn.on{background:var(--here);border-color:#2f8f46}
+.picker{margin-top:6px;border:1px solid var(--line);border-radius:12px;padding:8px;display:grid;gap:6px}
+.tab.sm{padding:5px;min-height:34px;font-size:.9rem}
+.tgrid{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;max-height:132px;overflow:auto}
+.tgrid .chip{padding:6px 0;min-height:36px;text-align:center}
+.tgrid .chip.busy:not(.on){opacity:.45;border-style:dashed}
+@media print{html,body,#app{height:auto;overflow:visible}.listbox{overflow:visible}}
