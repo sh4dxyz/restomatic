@@ -112,7 +112,7 @@ function curLayout() { return S.edit ? S.draft : S.layout; }
 
 function planHTML(open, lay, room, list) {
   const covers = list.reduce((a, r) => a + r.covers, 0);
-  return `<div class="tabs">${lay.rooms.map((r, i) => `<button class="tab ${S.room === i ? 'on' : ''}" data-room="${i}">${esc(r.name)}</button>`).join('')}</div>
+  return `<div class="tabs">${lay.rooms.map((r, i) => [r, i]).reverse().map(([r, i]) => `<button class="tab ${S.room === i ? 'on' : ''}" data-room="${i}">${esc(r.name)}</button>`).join('')}</div>
     <div class="plan-wrap"><div class="plan-scroll"><div class="plan ${S.edit ? 'edit' : ''}" id="plan" style="--ar:${lay.cols / lay.rows};aspect-ratio:${lay.cols}/${lay.rows};--u:${100 / lay.cols};background-size:${100 / lay.cols}% ${100 / lay.rows}%">${room.items.map(itemHTML).join('')}</div></div>
       ${S.edit ? editorHTML(room) : ''}</div>
     ${open && !S.edit ? `<div class="row" style="margin:8px 2px 0;flex:none"><b class="grow">${list.length} réservation${list.length > 1 ? 's' : ''} · ${covers} couvert${covers > 1 ? 's' : ''}</b>
@@ -487,7 +487,7 @@ function resModal(r0) {
       return `<div class="${cls}" ${bookable ? `data-tb="${esc(it.number)}"` : ''} style="left:${it.x / lay.cols * 100}%;top:${it.y / lay.rows * 100}%;width:${it.w / lay.cols * 100}%;height:${it.h / lay.rows * 100}%">${chairsHTML(it)}<span>${esc(it.number)}</span></div>`;
     };
     m.innerHTML = `<div class="row" style="flex-wrap:nowrap"><button class="btn sm" id="tBack" aria-label="Retour">${ic('chevL')}</button><h2 class="grow">Choisir une table</h2><button class="btn sm" id="rAuto" title="Suggérer une table libre">${ic('wand')}</button></div>
-      <div class="tabs" style="margin:8px 0">${rooms.map((rm, i) => `<button class="tab sm ${pickRoom === i ? 'on' : ''}" data-pr="${i}">${esc(rm.name)}</button>`).join('')}</div>
+      <div class="tabs" style="margin:8px 0">${rooms.map((rm, i) => [rm, i]).reverse().map(([rm, i]) => `<button class="tab sm ${pickRoom === i ? 'on' : ''}" data-pr="${i}">${esc(rm.name)}</button>`).join('')}</div>
       <div class="plan-wrap mini"><div class="plan" style="--ar:${lay.cols / lay.rows};aspect-ratio:${lay.cols}/${lay.rows};--u:${100 / lay.cols}">${room.items.map(item).join('')}</div></div>
       <div class="mut" style="font-size:.78rem;margin:6px 0">Orange = déjà prise vers ${fmtT(r.time)}. Touchez plusieurs tables pour un grand groupe.</div>
       <div class="row" style="flex-wrap:nowrap"><div class="grow chips">${r.tables.map((n) => `<span class="chip on">T${esc(n)}</span>`).join('') || '<span class="mut">Aucune table choisie</span>'}</div><button class="btn pri" id="tOk">Valider</button></div>`;
