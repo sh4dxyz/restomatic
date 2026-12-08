@@ -69,7 +69,7 @@ function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = fal
 const tall = () => false; // plan toujours dans son sens normal, réduit pour tenir dans l'écran
 
 // ---------- Droits et écran de connexion ----------
-const can = (k) => !!S.me?.perms?.[k];
+const can = (k) => !!S.me && (S.me.role === 'admin' || !!S.me.perms?.[k]);
 const VIEW_PERM = { plan: 'view_plan', list: 'view_list', timeline: 'view_timeline', stats: 'view_stats' };
 const allowedViews = () => Object.keys(VIEW_PERM).filter((v) => can(VIEW_PERM[v]));
 function ensureView() { const a = allowedViews(); if (a.length && !a.includes(S.view)) S.view = a[0]; }
