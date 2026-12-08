@@ -466,43 +466,68 @@ function suggestTable(covers, time, exceptId) {
   return fit[0]?.number;
 }
 
+const RSW = 32; // largeur d'un cran de la règle d'heure (15 min)
 function resModal(r0) {
   if (!S.me) return authModal();
   const isNew = !r0.id;
   const sl = slots(S.svc);
   const r = { time: r0.time || sl[Math.min(4, sl.length - 1)], covers: r0.covers || 2, name: r0.name || '', phone: r0.phone || '', notes: r0.notes || '', status: r0.status || (r0.arrived ? 'seated' : 'booked'), tables: [...(r0.tables || [])], id: r0.id };
-  let picker = !r.tables.length, pickRoom = 0, showNote = !!r.notes;
+  if (!sl.includes(r.time)) r.time = sl.reduce((a, b) => (Math.abs(mins(b) - mins(r.time)) < Math.abs(mins(a) - mins(r.time)) ? b : a));
+  let page = 'form', pickRoom = 0;
   const m = modal('');
   m.classList.add('compact');
+  const keep = () => { const g = (s) => m.querySelector(s); if (g('#rN')) { r.name = g('#rN').value; r.phone = g('#rP').value; r.notes = g('#rO').value; } };
+
+  // ---- page : choix de table (mini-plan, remplace le formulaire, même hauteur) ----
+  const drawTables = () => {
+    const lay = S.layout, rooms = lay.rooms, room = rooms[pickRoom] || rooms[0];
+    const item = (it) => {
+      const bookable = isBook(it);
+      const cls = ['it', it.type === 'billard' ? 'billard' : '', it.type === 'stool' ? 'stool' : '', it.shape === 'round' ? 'round' : '', bookable && busyAt(it.number, r.time, r.id) ? 'busy' : '', r.tables.includes(it.number) ? 'pick' : ''].join(' ');
+      return `<div class="${cls}" ${bookable ? `data-tb="${esc(it.number)}"` : ''} style="left:${it.x / lay.cols * 100}%;top:${it.y / lay.rows * 100}%;width:${it.w / lay.cols * 100}%;height:${it.h / lay.rows * 100}%">${chairsHTML(it)}<span>${esc(it.number)}</span></div>`;
+    };
+    m.innerHTML = `<div class="row" style="flex-wrap:nowrap"><button class="btn sm" id="tBack" aria-label="Retour">${ic('chevL')}</button><h2 class="grow">Choisir une table</h2><button class="btn sm" id="rAuto" title="Suggérer une table libre">${ic('wand')}</button></div>
+      <div class="tabs" style="margin:8px 0">${rooms.map((rm, i) => `<button class="tab sm ${pickRoom === i ? 'on' : ''}" data-pr="${i}">${esc(rm.name)}</button>`).join('')}</div>
+      <div class="plan-wrap mini"><div class="plan" style="--ar:${lay.cols / lay.rows};aspect-ratio:${lay.cols}/${lay.rows};--u:${100 / lay.cols}">${room.items.map(item).join('')}</div></div>
+      <div class="mut" style="font-size:.78rem;margin:6px 0">Orange = déjà prise vers ${fmtT(r.time)}. Touchez plusieurs tables pour un grand groupe.</div>
+      <div class="row" style="flex-wrap:nowrap"><div class="grow chips">${r.tables.map((n) => `<span class="chip on">T${esc(n)}</span>`).join('') || '<span class="mut">Aucune table choisie</span>'}</div><button class="btn pri" id="tOk">Valider</button></div>`;
+    m.querySelectorAll('[data-pr]').forEach((b) => (b.onclick = () => { pickRoom = +b.dataset.pr; drawTables(); }));
+    m.querySelectorAll('.it[data-tb]').forEach((b) => (b.onclick = () => { const n = b.dataset.tb; r.tables = r.tables.includes(n) ? r.tables.filter((x) => x !== n) : [...r.tables, n]; drawTables(); }));
+    $('#rAuto').onclick = () => { const t = suggestTable(r.covers, r.time, r.id); if (t) { r.tables = [t]; const rm = rooms.findIndex((x) => x.items.some((i) => i.number === t)); if (rm >= 0) pickRoom = rm; drawTables(); } else toast('Aucune table libre assez grande'); };
+    const back = () => { page = 'form'; draw(); };
+    $('#tBack').onclick = back; $('#tOk').onclick = back;
+  };
+
+  // ---- page : formulaire ----
   const draw = () => {
-    const rooms = S.layout.rooms, d = parseISO(S.date);
-    const tabs = (rooms[pickRoom] || rooms[0]).items.filter(isBook);
-    m.innerHTML = `<div class="row"><h2 class="grow">${isNew ? 'Réservation' : 'Modifier'} <small class="mut">${DAYS[d.getDay()].slice(0, 3)}. ${d.getDate()}/${d.getMonth() + 1} · ${S.svc === 'midi' ? 'midi' : 'soir'}</small></h2><button class="btn sm" id="rX" aria-label="Fermer">${ic("x")}</button></div>
-    <div class="row" style="flex-wrap:nowrap;margin-top:6px">
-      <div style="flex:1"><label>Heure</label><select id="rT">${sl.map((t) => `<option value="${t}" ${r.time === t ? 'selected' : ''}>${fmtT(t)}</option>`).join('')}</select></div>
+    if (page === 'tables') return drawTables();
+    const d = parseISO(S.date), ti = sl.indexOf(r.time);
+    m.innerHTML = `<div class="row" style="flex-wrap:nowrap"><h2 class="grow">${isNew ? 'Réservation' : 'Modifier'} <small class="mut">${DAYS[d.getDay()].slice(0, 3)}. ${d.getDate()}/${d.getMonth() + 1} · ${S.svc === 'midi' ? 'midi' : 'soir'}</small></h2><button class="btn sm" id="rX" aria-label="Fermer">${ic("x")}</button></div>
+    <div class="row" style="flex-wrap:nowrap;margin-top:2px;align-items:flex-end;gap:10px">
+      <div style="flex:1;min-width:0"><label>Heure <b id="tVal" class="tval">${fmtT(r.time)}</b></label>
+        <div class="rulerwrap"><div class="ruler" id="rul"><div class="rpad"></div>${sl.map((t) => `<div class="rs ${t.endsWith(':00') ? 'h' : t.endsWith(':30') ? 'm' : ''}" data-t="${t}"><i></i>${t.endsWith(':00') ? `<span>${+t.slice(0, 2)}</span>` : ''}</div>`).join('')}<div class="rpad"></div></div><div class="rmark"></div></div></div>
       <div><label>Couverts</label><div class="stepper"><button class="btn sm" id="cM">${ic("minus")}</button><b>${r.covers}</b><button class="btn sm" id="cP">${ic("plus")}</button></div></div></div>
-    <label>Nom</label><input id="rN" value="${esc(r.name)}" autocomplete="off"><div class="sugg" id="sgN" hidden></div>
-    <label>Téléphone</label><input id="rP" value="${esc(r.phone)}" inputmode="tel" autocomplete="off"><div class="sugg" id="sgP" hidden></div>
+    <label>Nom</label><div class="rel"><input id="rN" value="${esc(r.name)}" autocomplete="off"><div class="sugg" id="sgN" hidden></div></div>
+    <label>Téléphone</label><div class="rel"><input id="rP" value="${esc(r.phone)}" inputmode="tel" autocomplete="off"><div class="sugg" id="sgP" hidden></div></div>
     <label>Table${r.tables.length > 1 ? 's' : ''}</label>
     <div class="row" style="flex-wrap:nowrap"><div class="grow chips">${r.tables.map((n) => `<span class="chip on">T${esc(n)}</span>`).join('') || '<span class="mut">Aucune table choisie</span>'}</div>
-      <button class="btn sm" id="tTog">${picker ? 'OK' : r.tables.length ? 'Changer' : 'Choisir'}</button></div>
-    ${picker ? `<div class="picker"><div class="row" style="flex-wrap:nowrap">${rooms.map((rm, i) => `<button class="tab sm ${pickRoom === i ? 'on' : ''}" data-pr="${i}">${esc(rm.name)}</button>`).join('')}<button class="btn sm" id="rAuto" title="Suggérer une table libre">${ic("wand")}</button></div>
-      <div class="tgrid">${tabs.map((t) => `<button class="chip ${r.tables.includes(t.number) ? 'on' : ''} ${busyAt(t.number, r.time, r.id) ? 'busy' : ''}" data-tb="${esc(t.number)}">${esc(t.number)}</button>`).join('')}</div>
-      <div class="mut" style="font-size:.78rem">Grisé = déjà prise vers cette heure. Touchez plusieurs tables pour un grand groupe.</div></div>` : ''}
-    ${showNote ? `<label>Note</label><input id="rO" value="${esc(r.notes)}" placeholder="Allergies, anniversaire, chaise bébé…">` : `<div style="margin-top:6px"><button class="btn sm" id="rNote">${ic("plus")} Note</button></div>`}
+      <button class="btn sm" id="tTog">${r.tables.length ? 'Changer' : 'Choisir'}</button></div>
+    <label>Note</label><input id="rO" value="${esc(r.notes)}" placeholder="Allergies, anniversaire, chaise bébé…">
     <label>Statut</label><div class="seg">${[['booked', 'À venir'], ['seated', 'Installé'], ['finished', 'Terminé']].map(([k, n]) => `<button class="tab sm ${r.status === k ? 'on' : ''}" data-ss="${k}">${n}</button>`).join('')}</div>
     <div class="err" id="rE"></div>
     <div class="row" style="margin-top:10px;flex-wrap:nowrap"><button class="btn pri grow" id="rS">Enregistrer</button>${isNew ? '' : `<button class="btn danger" id="rD" aria-label="Supprimer">${ic("trash")}</button>`}</div>`;
-    const keep = () => { r.name = $('#rN').value; r.phone = $('#rP').value; if ($('#rO')) r.notes = $('#rO').value; r.time = $('#rT').value; };
-    m.querySelectorAll('[data-pr]').forEach((b) => (b.onclick = () => { keep(); pickRoom = +b.dataset.pr; draw(); }));
-    m.querySelectorAll('[data-tb]').forEach((b) => (b.onclick = () => { keep(); const n = b.dataset.tb; r.tables = r.tables.includes(n) ? r.tables.filter((x) => x !== n) : [...r.tables, n]; draw(); }));
-    $('#rT').onchange = () => { keep(); draw(); };
+
+    // règle d'heure : on fait glisser, le cran sous le repère est l'heure choisie
+    const rul = $('#rul'), setT = (i, smooth) => { i = Math.max(0, Math.min(sl.length - 1, i)); r.time = sl[i]; $('#tVal').textContent = fmtT(r.time); if (smooth !== undefined) rul.scrollTo({ left: i * RSW, behavior: smooth ? 'smooth' : 'auto' }); };
+    rul.scrollLeft = Math.max(0, ti) * RSW;
+    let tm; rul.addEventListener('scroll', () => { const i = Math.round(rul.scrollLeft / RSW); if (sl[i] && sl[i] !== r.time) { r.time = sl[i]; $('#tVal').textContent = fmtT(r.time); } });
+    rul.querySelectorAll('.rs').forEach((el, i) => (el.onclick = () => setT(i, true)));
+    rul.addEventListener('wheel', (e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { rul.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
+
+    m.querySelectorAll('[data-ss]').forEach((b) => (b.onclick = () => { keep(); r.status = b.dataset.ss; draw(); }));
     $('#cM').onclick = () => { keep(); r.covers = Math.max(1, r.covers - 1); draw(); };
     $('#cP').onclick = () => { keep(); r.covers = Math.min(18, r.covers + 1); draw(); };
-    $('#tTog').onclick = () => { keep(); picker = !picker; draw(); };
-    if ($('#rNote')) $('#rNote').onclick = () => { keep(); showNote = true; draw(); $('#rO').focus(); };
-    if ($('#rAuto')) $('#rAuto').onclick = () => { keep(); const t = suggestTable(r.covers, r.time, r.id); if (t) { r.tables = [t]; const rm = rooms.findIndex((x) => x.items.some((i) => i.number === t)); if (rm >= 0) pickRoom = rm; draw(); } else toast('Aucune table libre assez grande'); };
-    m.querySelectorAll('[data-ss]').forEach((b) => (b.onclick = () => { keep(); r.status = b.dataset.ss; draw(); }));
+    $('#tTog').onclick = () => { keep(); page = 'tables'; draw(); };
     $('#rX').onclick = closeModal;
     if ($('#rD')) $('#rD').onclick = async () => { if (confirm('Supprimer cette réservation ?')) { await api('/reservations/' + r.id, 'DELETE'); closeModal(); load(); } };
     $('#rS').onclick = async () => {
@@ -514,10 +539,10 @@ function resModal(r0) {
       catch (e) { $('#rE').textContent = e.message; }
     };
     const suggest = (inputId, boxId) => {
-      const inp = $(inputId), box = $(boxId); let tm;
+      const inp = $(inputId), box = $(boxId); let tm2;
       inp.oninput = () => {
-        clearTimeout(tm);
-        tm = setTimeout(async () => {
+        clearTimeout(tm2);
+        tm2 = setTimeout(async () => {
           const q = inp.value.trim(); if (q.length < 2) { box.hidden = true; return; }
           const { contacts } = await api('/contacts?q=' + encodeURIComponent(q)).catch(() => ({ contacts: [] }));
           box.hidden = !contacts.length;

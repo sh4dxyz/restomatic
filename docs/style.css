@@ -178,3 +178,24 @@ main{scrollbar-gutter:stable}
 
 .modal h3{margin:14px 0 6px;font-size:.8rem;text-transform:uppercase;letter-spacing:.06em;color:var(--mut)}
 .sect{border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--bg)}
+
+/* ---- règle d'heure ---- */
+.tval{margin-left:6px;font-size:1.05rem;color:var(--ink)}
+.rulerwrap{position:relative;height:56px;border:1px solid var(--line);border-radius:12px;background:var(--bg);overflow:hidden}
+.ruler{display:flex;height:100%;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+.ruler::-webkit-scrollbar{display:none}
+.rpad{flex:none;width:calc(50% - 16px)}
+.rs{flex:none;width:32px;scroll-snap-align:center;display:flex;flex-direction:column;align-items:center;cursor:pointer}
+.rs i{width:2px;height:12px;margin-top:8px;background:var(--line2);border-radius:1px}
+.rs.m i{height:18px}.rs.h i{height:26px;margin-top:4px;background:var(--ink)}
+.rs span{font-size:.78rem;margin-top:1px;color:var(--ink)}
+.rmark{position:absolute;left:50%;top:3px;bottom:3px;width:30px;transform:translateX(-50%);border:2px solid var(--acc);border-radius:10px;background:rgba(192,57,43,.08);pointer-events:none}
+/* ---- champs et mini-plan dans la fenêtre ---- */
+.rel{position:relative}
+.rel .sugg{position:absolute;left:0;right:0;top:100%;z-index:10;background:var(--card);box-shadow:0 6px 18px rgba(0,0,0,.18);margin-top:2px}
+.plan-wrap.mini{padding:3px}
+.plan-wrap.mini .plan{width:100%;min-width:0;max-width:100%}
+.plan-wrap.mini .it[data-tb]{cursor:pointer}
+.it.pick{background:#2b7de9;border-color:#1b5fc0;color:#fff;--chair:#1b5fc0}
+
+.sugg[hidden]{display:none}
