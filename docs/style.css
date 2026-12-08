@@ -311,3 +311,8 @@ input,select,textarea{font-size:16px}
 .card.rc .pill{flex:none}
 .card.rc .pill.phone{flex:0 1 auto;min-width:0}
 .ptx{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* bulles juste après le nom (côté gauche), l'espace libre reste à droite */
+.rcn{flex:0 1 auto;min-width:64px}
+.rc1{column-gap:8px}
+.card.rc>.ic{margin-left:auto;flex:none}
