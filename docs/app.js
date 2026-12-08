@@ -12,6 +12,28 @@ const fmtT = (t) => t.replace(':', 'h');
 const svcOpen = (date, svc) => { const w = parseISO(date).getDay(); if (w === 0) return false; if (w === 6 && svc === 'midi') return false; return true; };
 const svcOf = (t) => (mins(t) < 16 * 60 ? 'midi' : 'soir');
 
+const ICONS = {
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  pencil: '<path d="M17 3l4 4L8 20l-5 1 1-5z"/>',
+  check: '<path d="M20 6L9 17l-5-5"/>',
+  checkc: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/>',
+  square: '<rect x="4" y="4" width="16" height="16" rx="3"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  x: '<path d="M18 6L6 18M6 6l12 12"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  minus: '<path d="M5 12h14"/>',
+  eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  wand: '<path d="M15 4V2M15 16v-2M8 9h2M20 9h2M17.8 11.8L19 13M17.8 6.2L19 5M12.2 6.2L11 5M3 21l9-9"/>',
+  history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',
+  download: '<path d="M12 3v12M7 10l5 5 5-5M4 21h16"/>',
+  upload: '<path d="M12 15V3M7 8l5-5 5 5M4 21h16"/>',
+  trash: '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/>',
+  chevL: '<path d="M15 5l-7 7 7 7"/>',
+  chevR: '<path d="M9 5l7 7-7 7"/>',
+};
+const ic = (n, s = 18) => `<svg class="ic" viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
 const S = { date: iso(new Date()), svc: new Date().getHours() < 16 ? 'midi' : 'soir', room: 0, me: null, name: 'The Post', layout: null, res: [], edit: false, draft: null, sel: null, busy: false };
 if (!svcOpen(S.date, S.svc) && svcOpen(S.date, 'soir')) S.svc = 'soir';
 
@@ -52,17 +74,17 @@ function render() {
   $('#app').innerHTML = `
   <header>
     <div class="row"><h1 class="grow">${esc(S.name)} <small class="wd">${DAYS[d.getDay()].slice(0, 3)}.</small></h1>
-      ${isAdmin() ? `<button class="btn sm ${S.edit ? 'on' : ''}" id="bEdit">${S.edit ? '✔ Mode éditeur' : '✎ Éditeur'}</button>` : ''}
-      ${isAdmin() ? '<button class="btn sm" id="bAdmin">⚙</button>' : ''}
-      <button class="btn sm" id="bUser">${S.me ? '👤 ' + esc(S.me.username) : 'Connexion'}</button></div>
+      ${isAdmin() ? `<button class="btn sm ${S.edit ? 'on' : ''}" id="bEdit">${S.edit ? `${ic("check")} Mode éditeur` : `${ic("pencil")} Éditeur`}</button>` : ''}
+      ${isAdmin() ? `<button class="btn sm" id="bAdmin">${ic("settings")}</button>` : ''}
+      <button class="btn sm" id="bUser">${S.me ? `${ic("user")} ` + esc(S.me.username) : 'Connexion'}</button></div>
     <div class="row" style="margin-top:6px;flex-wrap:nowrap">
-      <button class="btn sm" id="bPrev">‹</button>
+      <button class="btn sm" id="bPrev">${ic("chevL")}</button>
       <input type="date" id="dDate" value="${S.date}" style="width:auto;flex:1">
-      <button class="btn sm" id="bNext">›</button>
+      <button class="btn sm" id="bNext">${ic("chevR")}</button>
       <button class="btn sm" id="bToday">Auj.</button></div>
   </header>
   <main>
-    <div class="tabs">${['midi', 'soir'].map((s) => `<button class="tab ${S.svc === s ? 'on' : ''}" data-svc="${s}">${s === 'midi' ? '☀ Midi' : '🌙 Soir'}</button>`).join('')}</div>
+    <div class="tabs">${['midi', 'soir'].map((s) => `<button class="tab ${S.svc === s ? 'on' : ''}" data-svc="${s}">${s === 'midi' ? `${ic("sun")} Midi` : `${ic("moon")} Soir`}</button>`).join('')}</div>
     ${!open ? `<div class="closed">${d.getDay() === 0 ? 'Fermé le dimanche' : 'Pas de service le samedi midi'}</div>` : ''}
     <div class="tabs">${lay.rooms.map((r, i) => `<button class="tab ${S.room === i ? 'on' : ''}" data-room="${i}">${esc(r.name)}</button>`).join('')}</div>
     <div class="plan-wrap"><div class="plan-scroll"><div class="plan ${S.edit ? 'edit' : ''}" id="plan" style="--ar:${lay.cols / lay.rows};aspect-ratio:${tall() ? lay.rows : lay.cols}/${tall() ? lay.cols : lay.rows};--u:${100 / (tall() ? lay.rows : lay.cols)};background-size:${100 / (tall() ? lay.rows : lay.cols)}% ${100 / (tall() ? lay.cols : lay.rows)}%">${room.items.map(itemHTML).join('')}</div></div>
@@ -71,7 +93,7 @@ function render() {
       <button class="btn sm" id="bPrint">Imprimer</button></div>
       <div class="list listbox">${list.map(cardHTML).join('') || '<div class="mut">Aucune réservation pour ce service.</div>'}</div>` : ''}
   </main>
-  ${open && !S.edit ? `<div class="bar"><input id="quick" placeholder="Saisie rapide : Dupont 4 20h30 0612345678" enterkeyhint="go" autocomplete="off"><button class="btn pri" id="bQuick">＋</button></div>` : ''}`;
+  ${open && !S.edit ? `<div class="bar"><input id="quick" placeholder="Saisie rapide : Dupont 4 20h30 0612345678" enterkeyhint="go" autocomplete="off"><button class="btn pri" id="bQuick">${ic("plus")}</button></div>` : ''}`;
   $('#app').classList.toggle('edit', S.edit);
   bind();
 }
@@ -86,20 +108,20 @@ function itemHTML(it) {
 function cardHTML(r) {
   return `<div class="card ${r.arrived ? 'here' : ''}" data-res="${r.id}"><div class="t">${fmtT(r.time)}</div>
     <div class="grow"><b>${esc(r.name) || '—'}</b> <span class="pill">${r.covers} pers.</span>${r.tables.map((t) => `<span class="pill">T${esc(t)}</span>`).join('')}
-    <div class="mut">${esc(r.phone)}${r.notes ? ' · ' + esc(r.notes) : ''}</div></div>${r.arrived ? '✅' : ''}</div>`;
+    <div class="mut">${esc(r.phone)}${r.notes ? ' · ' + esc(r.notes) : ''}</div></div>${r.arrived ? `${ic("checkc")}` : ''}</div>`;
 }
 function editorHTML(room) {
   const lay = S.draft;
   const it = room.items.find((i) => i.id === S.sel);
   return `<div class="edpanel">
-    <div class="row"><button class="btn sm" id="eAddT">＋ Table</button><button class="btn sm" id="eAddR">＋ Rectangle (billard…)</button>
+    <div class="row"><button class="btn sm" id="eAddT">${ic("plus")} Table</button><button class="btn sm" id="eAddR">${ic("plus")} Rectangle (billard…)</button>
       <span class="grow"></span><button class="btn sm" id="eCancel">Annuler</button><button class="btn sm pri" id="eSave">Enregistrer</button></div>
-    <div class="row"><button class="btn sm" id="eHist">🕘 Versions précédentes</button><button class="btn sm" id="eExp">⬇ Exporter</button><button class="btn sm" id="eImp">⬆ Importer</button><input type="file" id="eFile" accept=".json" hidden></div>
-    <div class="row"><span>Taille du plan :</span><button class="btn sm" data-g="c-">Largeur −</button><button class="btn sm" data-g="c+">Largeur ＋</button><button class="btn sm" data-g="r-">Hauteur −</button><button class="btn sm" data-g="r+">Hauteur ＋</button><span class="mut">${lay.cols}×${lay.rows}</span></div>
+    <div class="row"><button class="btn sm" id="eHist">${ic("history")} Versions précédentes</button><button class="btn sm" id="eExp">${ic("download")} Exporter</button><button class="btn sm" id="eImp">${ic("upload")} Importer</button><input type="file" id="eFile" accept=".json" hidden></div>
+    <div class="row"><span>Taille du plan :</span><button class="btn sm" data-g="c-">Largeur −</button><button class="btn sm" data-g="c+">Largeur ${ic("plus")}</button><button class="btn sm" data-g="r-">Hauteur −</button><button class="btn sm" data-g="r+">Hauteur ${ic("plus")}</button><span class="mut">${lay.cols}×${lay.rows}</span></div>
     <div class="row"><input id="rName" value="${esc(room.name)}" style="flex:1" aria-label="Nom de la pièce"><span class="mut">nom de la pièce</span></div>
     ${it ? `<div class="grid"><div><label>Numéro / nom</label><input id="iNum" value="${esc(it.number)}"></div>
       <div><label>Places${it.type === 'table' ? '' : ' (n/a)'}</label><input id="iSeats" type="number" min="1" max="18" value="${it.seats || ''}" ${it.type === 'table' ? '' : 'disabled'}></div>
-      <div><label>Largeur / hauteur</label><div class="row"><button class="btn sm" data-sz="w-">W−</button><button class="btn sm" data-sz="w+">W＋</button><button class="btn sm" data-sz="h-">H−</button><button class="btn sm" data-sz="h+">H＋</button></div></div>
+      <div><label>Largeur / hauteur</label><div class="row"><button class="btn sm" data-sz="w-">W−</button><button class="btn sm" data-sz="w+">W${ic("plus")}</button><button class="btn sm" data-sz="h-">H−</button><button class="btn sm" data-sz="h+">H${ic("plus")}</button></div></div>
       <div><label>&nbsp;</label><button class="btn sm danger" id="iDel">Supprimer</button></div></div>`
       : '<div class="mut">Touchez un élément pour le modifier, glissez-le pour le déplacer.</div>'}</div>`;
 }
@@ -201,7 +223,7 @@ function authModal(mode = 'login') {
     <p class="mut">Pour modifier les réservations il faut un compte.</p>
     <form id="aF" autocomplete="on">
     <label>Identifiant</label><input id="aU" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false">
-    <label>Mot de passe</label><div class="row" style="flex-wrap:nowrap"><input id="aP" name="password" type="password" autocomplete="${mode === 'login' ? 'current-password' : 'new-password'}" style="flex:1"><button type="button" class="btn" id="aEye" aria-label="Afficher le mot de passe">👁</button></div>
+    <label>Mot de passe</label><div class="row" style="flex-wrap:nowrap"><input id="aP" name="password" type="password" autocomplete="${mode === 'login' ? 'current-password' : 'new-password'}" style="flex:1"><button type="button" class="btn" id="aEye" aria-label="Afficher le mot de passe">${ic("eye")}</button></div>
     <div class="err" id="aE"></div>
     <div class="row" style="margin-top:14px"><button type="submit" class="btn pri grow" id="aGo">${mode === 'login' ? 'Se connecter' : 'Créer mon compte'}</button><button type="button" class="btn" id="aSw">${mode === 'login' ? 'Créer un compte' : 'J’ai un compte'}</button></div></form>`);
   $('#aF').onsubmit = async (e) => {
@@ -226,7 +248,7 @@ async function adminModal() {
   const m = modal(`<h2>Paramètres admin</h2><label>Nom du restaurant</label>
     <div class="row"><input id="sN" value="${esc(S.name)}" class="grow" style="flex:1"><button class="btn" id="sS">OK</button></div>
     <label>Comptes</label>${users.map((u) => `<div class="card" style="margin-bottom:6px"><div class="grow"><b>${esc(u.username)}</b> <span class="mut">${u.role === 'admin' ? 'admin' : 'utilisateur'}</span></div>
-      ${u.username === S.me.username ? '' : `<button class="btn sm" data-role="${u.id}:${u.role === 'admin' ? 'user' : 'admin'}">${u.role === 'admin' ? 'Retirer admin' : 'Rendre admin'}</button><button class="btn sm" data-pw="${u.id}">Mot de passe</button><button class="btn sm danger" data-del="${u.id}">✕</button>`}</div>`).join('')}
+      ${u.username === S.me.username ? '' : `<button class="btn sm" data-role="${u.id}:${u.role === 'admin' ? 'user' : 'admin'}">${u.role === 'admin' ? 'Retirer admin' : 'Rendre admin'}</button><button class="btn sm" data-pw="${u.id}">Mot de passe</button><button class="btn sm danger" data-del="${u.id}">${ic("x")}</button>`}</div>`).join('')}
     <button class="btn" id="xC" style="margin-top:8px;width:100%">Fermer</button>`);
   $('#xC').onclick = closeModal;
   $('#sS').onclick = async () => { await api('/settings', 'PUT', { name: $('#sN').value }); toast('Nom enregistré'); load(); };
@@ -239,7 +261,7 @@ function tableModal(it) {
   const rs = tableRes(it.number);
   const m = modal(`<h2>Table ${esc(it.number)}</h2><p class="mut">${it.seats ? it.seats + ' places · ' : ''}${S.svc === 'midi' ? 'Midi' : 'Soir'}</p>
     ${rs.map(cardHTML).join('') || '<div class="mut">Libre pour ce service.</div>'}
-    <div class="row" style="margin-top:14px"><button class="btn pri grow" id="tNew">＋ Réserver cette table</button><button class="btn" id="tX">Fermer</button></div>`);
+    <div class="row" style="margin-top:14px"><button class="btn pri grow" id="tNew">${ic("plus")} Réserver cette table</button><button class="btn" id="tX">Fermer</button></div>`);
   m.querySelectorAll('[data-res]').forEach((b) => (b.onclick = () => resModal(S.res.find((r) => r.id == b.dataset.res))));
   $('#tX').onclick = closeModal;
   $('#tNew').onclick = () => (S.me ? resModal({ tables: [it.number] }) : authModal());
@@ -264,21 +286,21 @@ function resModal(r0) {
   const draw = () => {
     const rooms = S.layout.rooms, d = parseISO(S.date);
     const tabs = (rooms[pickRoom] || rooms[0]).items.filter((i) => i.type === 'table');
-    m.innerHTML = `<div class="row"><h2 class="grow">${isNew ? 'Réservation' : 'Modifier'} <small class="mut">${DAYS[d.getDay()].slice(0, 3)}. ${d.getDate()}/${d.getMonth() + 1} · ${S.svc === 'midi' ? 'midi' : 'soir'}</small></h2><button class="btn sm" id="rX" aria-label="Fermer">✕</button></div>
+    m.innerHTML = `<div class="row"><h2 class="grow">${isNew ? 'Réservation' : 'Modifier'} <small class="mut">${DAYS[d.getDay()].slice(0, 3)}. ${d.getDate()}/${d.getMonth() + 1} · ${S.svc === 'midi' ? 'midi' : 'soir'}</small></h2><button class="btn sm" id="rX" aria-label="Fermer">${ic("x")}</button></div>
     <div class="row" style="flex-wrap:nowrap;margin-top:6px">
       <div style="flex:1"><label>Heure</label><select id="rT">${sl.map((t) => `<option value="${t}" ${r.time === t ? 'selected' : ''}>${fmtT(t)}</option>`).join('')}</select></div>
-      <div><label>Couverts</label><div class="stepper"><button class="btn sm" id="cM">−</button><b>${r.covers}</b><button class="btn sm" id="cP">＋</button></div></div></div>
+      <div><label>Couverts</label><div class="stepper"><button class="btn sm" id="cM">${ic("minus")}</button><b>${r.covers}</b><button class="btn sm" id="cP">${ic("plus")}</button></div></div></div>
     <label>Nom</label><input id="rN" value="${esc(r.name)}" autocomplete="off"><div class="sugg" id="sgN" hidden></div>
     <label>Téléphone</label><input id="rP" value="${esc(r.phone)}" inputmode="tel" autocomplete="off"><div class="sugg" id="sgP" hidden></div>
     <label>Table${r.tables.length > 1 ? 's' : ''}</label>
     <div class="row" style="flex-wrap:nowrap"><div class="grow chips">${r.tables.map((n) => `<span class="chip on">T${esc(n)}</span>`).join('') || '<span class="mut">Aucune table choisie</span>'}</div>
       <button class="btn sm" id="tTog">${picker ? 'OK' : r.tables.length ? 'Changer' : 'Choisir'}</button></div>
-    ${picker ? `<div class="picker"><div class="row" style="flex-wrap:nowrap">${rooms.map((rm, i) => `<button class="tab sm ${pickRoom === i ? 'on' : ''}" data-pr="${i}">${esc(rm.name)}</button>`).join('')}<button class="btn sm" id="rAuto" title="Suggérer une table libre">✨</button></div>
+    ${picker ? `<div class="picker"><div class="row" style="flex-wrap:nowrap">${rooms.map((rm, i) => `<button class="tab sm ${pickRoom === i ? 'on' : ''}" data-pr="${i}">${esc(rm.name)}</button>`).join('')}<button class="btn sm" id="rAuto" title="Suggérer une table libre">${ic("wand")}</button></div>
       <div class="tgrid">${tabs.map((t) => `<button class="chip ${r.tables.includes(t.number) ? 'on' : ''} ${busyAt(t.number, r.time, r.id) ? 'busy' : ''}" data-tb="${esc(t.number)}">${esc(t.number)}</button>`).join('')}</div>
       <div class="mut" style="font-size:.78rem">Grisé = déjà prise vers cette heure. Touchez plusieurs tables pour un grand groupe.</div></div>` : ''}
-    ${showNote ? `<label>Note</label><input id="rO" value="${esc(r.notes)}" placeholder="Allergies, anniversaire, chaise bébé…">` : '<div style="margin-top:6px"><button class="btn sm" id="rNote">＋ Note</button></div>'}
+    ${showNote ? `<label>Note</label><input id="rO" value="${esc(r.notes)}" placeholder="Allergies, anniversaire, chaise bébé…">` : `<div style="margin-top:6px"><button class="btn sm" id="rNote">${ic("plus")} Note</button></div>`}
     <div class="err" id="rE"></div>
-    <div class="row" style="margin-top:10px;flex-wrap:nowrap"><button class="btn pri grow" id="rS">Enregistrer</button>${isNew ? '' : `<button class="btn ${r.arrived ? 'on' : ''}" id="rA" title="Client arrivé">${r.arrived ? '✅' : '☐'} Arrivé</button><button class="btn danger" id="rD" aria-label="Supprimer">🗑</button>`}</div>`;
+    <div class="row" style="margin-top:10px;flex-wrap:nowrap"><button class="btn pri grow" id="rS">Enregistrer</button>${isNew ? '' : `<button class="btn ${r.arrived ? 'on' : ''}" id="rA" title="Client arrivé">${r.arrived ? `${ic("checkc")}` : `${ic("square")}`} Arrivé</button><button class="btn danger" id="rD" aria-label="Supprimer">${ic("trash")}</button>`}</div>`;
     const keep = () => { r.name = $('#rN').value; r.phone = $('#rP').value; if ($('#rO')) r.notes = $('#rO').value; r.time = $('#rT').value; };
     m.querySelectorAll('[data-pr]').forEach((b) => (b.onclick = () => { keep(); pickRoom = +b.dataset.pr; draw(); }));
     m.querySelectorAll('[data-tb]').forEach((b) => (b.onclick = () => { keep(); const n = b.dataset.tb; r.tables = r.tables.includes(n) ? r.tables.filter((x) => x !== n) : [...r.tables, n]; draw(); }));
