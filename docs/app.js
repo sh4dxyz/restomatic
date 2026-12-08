@@ -132,8 +132,7 @@ function render() {
   <header>
     <div class="row hrow"><button class="btn sm" id="bMenu" aria-label="Menu">${ic('menu', 22)}</button><span class="grow"></span>
       ${isAdmin() && S.view === 'plan' ? `<button class="btn sm ${S.edit ? 'on' : ''}" id="bEdit">${ic(S.edit ? 'check' : 'pencil')} Éditeur</button>` : ''}
-      ${isAdmin() ? `<button class="btn sm" id="bAdmin">${ic("settings")}</button>` : ''}
-      <button class="btn sm" id="bUser">${S.me ? `${ic("user")}<span class="uname">${esc(S.me.username)}</span>` : 'Connexion'}</button></div>
+      <button class="btn sm" id="bSettings" aria-label="Paramètres">${ic("settings", 20)}</button></div>
     <div class="row" style="margin-top:6px;flex-wrap:nowrap">
       <button class="btn sm" id="bPrev">${ic("chevL")}</button>
       <label class="datebox"><span class="wd2">${DAYS[d.getDay()].slice(0, 3)}.</span><input type="date" id="dDate" value="${S.date}"></label>
@@ -291,7 +290,7 @@ function editorHTML(room) {
 
 // ---------- events ----------
 function bind() {
-  $('#bUser').onclick = S.me ? userModal : authModal;
+  $('#bSettings').onclick = settingsModal;
   $('#bMenu').onclick = openDrawer;
   document.querySelectorAll('[data-lt]').forEach((b) => (b.onclick = () => { S.listTab = b.dataset.lt; render(); }));
   document.querySelectorAll('[data-st]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); const [id, st] = b.dataset.st.split(':'); setStatus(+id, st); }));
@@ -302,7 +301,6 @@ function bind() {
     const t = sl.reduce((a, b) => (Math.abs(mins(b) - m) < Math.abs(mins(a) - m) ? b : a));
     resModal({ time: t, tables: tr.dataset.tbl ? [tr.dataset.tbl] : [] });
   }));
-  if ($('#bAdmin')) $('#bAdmin').onclick = adminModal;
   if ($('#bEdit')) $('#bEdit').onclick = () => { if (S.edit) return; S.edit = true; S.draft = JSON.parse(JSON.stringify(S.layout)); S.sel = null; render(); };
   const go = (n) => { S.date = iso(new Date(parseISO(S.date).getTime() + n * 864e5 + 36e5)); load(); };
   $('#bPrev').onclick = () => go(-1); $('#bNext').onclick = () => go(1);
@@ -423,28 +421,31 @@ function authModal(mode = 'login') {
   $('#aSw').onclick = () => authModal(mode === 'login' ? 'register' : 'login');
   $('#aU').focus();
 }
-function userModal() {
-  const um = modal(`<h2>${esc(S.me.username)}</h2><p class="mut">${isAdmin() ? 'Administrateur' : 'Utilisateur'}</p>${themeHTML()}
-    <label>Changer mon mot de passe</label><input id="pO" type="password" placeholder="Ancien mot de passe"><input id="pN" type="password" placeholder="Nouveau mot de passe" style="margin-top:6px">
-    <div class="err" id="pE"></div>
-    <div class="row" style="margin-top:14px"><button class="btn" id="pS">Changer</button><span class="grow"></span><button class="btn danger" id="pL">Déconnexion</button></div>`);
-  bindTheme(um);
-  $('#pS').onclick = async () => { try { await api('/password', 'PUT', { old: $('#pO').value, new: $('#pN').value }); toast('Mot de passe changé'); closeModal(); } catch (e) { $('#pE').textContent = e.message; } };
-  $('#pL').onclick = async () => { await api('/logout', 'POST'); closeModal(); load(); };
-}
-async function adminModal() {
-  const { users } = await api('/users');
-  const m = modal(`<h2>Paramètres admin</h2>${themeHTML()}<label>Nom du restaurant</label>
-    <div class="row"><input id="sN" value="${esc(S.name)}" class="grow" style="flex:1"><button class="btn" id="sS">OK</button></div>
-    <label>Comptes</label>${users.map((u) => `<div class="card" style="margin-bottom:6px"><div class="grow"><b>${esc(u.username)}</b> <span class="mut">${u.role === 'admin' ? 'admin' : 'utilisateur'}</span></div>
-      ${u.username === S.me.username ? '' : `<button class="btn sm" data-role="${u.id}:${u.role === 'admin' ? 'user' : 'admin'}">${u.role === 'admin' ? 'Retirer admin' : 'Rendre admin'}</button><button class="btn sm" data-pw="${u.id}">Mot de passe</button><button class="btn sm danger" data-del="${u.id}">${ic("x")}</button>`}</div>`).join('')}
-    <button class="btn" id="xC" style="margin-top:8px;width:100%">Fermer</button>`);
+async function settingsModal() {
+  let users = [];
+  if (isAdmin()) { try { users = (await api('/users')).users; } catch { /* ignoré */ } }
+  const account = S.me
+    ? `<div class="sect"><div class="row"><div class="grow"><b>${esc(S.me.username)}</b> <span class="mut">${isAdmin() ? 'Administrateur' : 'Utilisateur'}</span></div><button class="btn sm danger" id="pL">Déconnexion</button></div>
+        <label>Changer mon mot de passe</label><input id="pO" type="password" placeholder="Ancien mot de passe" autocomplete="current-password"><input id="pN" type="password" placeholder="Nouveau mot de passe" autocomplete="new-password" style="margin-top:6px">
+        <div class="err" id="pE"></div><div style="margin-top:8px"><button class="btn sm" id="pS">Changer</button></div></div>`
+    : `<div class="sect"><p class="mut" style="margin:0 0 8px">Connectez-vous pour modifier les réservations.</p><div class="row"><button class="btn pri grow" id="sLogin">Se connecter</button><button class="btn grow" id="sReg">Créer un compte</button></div></div>`;
+  const admin = isAdmin() ? `<h3>Administration</h3><div class="sect"><label style="margin-top:0">Nom du restaurant</label>
+      <div class="row" style="flex-wrap:nowrap"><input id="sN" value="${esc(S.name)}" style="flex:1"><button class="btn" id="sS">OK</button></div>
+      <label>Comptes</label>${users.map((u) => `<div class="card" style="margin-bottom:6px"><div class="grow"><b>${esc(u.username)}</b> <span class="mut">${u.role === 'admin' ? 'admin' : 'utilisateur'}</span></div>
+        ${u.username === S.me.username ? '' : `<button class="btn sm" data-role="${u.id}:${u.role === 'admin' ? 'user' : 'admin'}">${u.role === 'admin' ? 'Retirer admin' : 'Rendre admin'}</button><button class="btn sm" data-pw="${u.id}">Mot de passe</button><button class="btn sm danger" data-del="${u.id}" aria-label="Supprimer">${ic("x")}</button>`}</div>`).join('')}</div>` : '';
+  const m = modal(`<div class="row"><h2 class="grow">Paramètres</h2><button class="btn sm" id="xC" aria-label="Fermer">${ic('x')}</button></div>
+    <h3>Compte</h3>${account}<h3>Affichage</h3><div class="sect" style="padding-top:0">${themeHTML()}</div>${admin}`);
   bindTheme(m);
   $('#xC').onclick = closeModal;
-  $('#sS').onclick = async () => { await api('/settings', 'PUT', { name: $('#sN').value }); toast('Nom enregistré'); load(); };
-  m.querySelectorAll('[data-role]').forEach((b) => (b.onclick = async () => { const [id, role] = b.dataset.role.split(':'); await api('/users/' + id, 'PUT', { role }); adminModal(); }));
+  if ($('#sLogin')) { $('#sLogin').onclick = () => authModal('login'); $('#sReg').onclick = () => authModal('register'); }
+  if ($('#pS')) {
+    $('#pS').onclick = async () => { try { await api('/password', 'PUT', { old: $('#pO').value, new: $('#pN').value }); toast('Mot de passe changé'); closeModal(); } catch (e) { $('#pE').textContent = e.message; } };
+    $('#pL').onclick = async () => { await api('/logout', 'POST'); closeModal(); load(); };
+  }
+  if ($('#sS')) $('#sS').onclick = async () => { await api('/settings', 'PUT', { name: $('#sN').value }); toast('Nom enregistré'); load(); };
+  m.querySelectorAll('[data-role]').forEach((b) => (b.onclick = async () => { const [id, role] = b.dataset.role.split(':'); await api('/users/' + id, 'PUT', { role }); settingsModal(); }));
   m.querySelectorAll('[data-pw]').forEach((b) => (b.onclick = async () => { const p = prompt('Nouveau mot de passe (4 caractères min.)'); if (p) { await api('/users/' + b.dataset.pw, 'PUT', { password: p }); toast('Mot de passe changé'); } }));
-  m.querySelectorAll('[data-del]').forEach((b) => (b.onclick = async () => { if (confirm('Supprimer ce compte ?')) { await api('/users/' + b.dataset.del, 'DELETE'); adminModal(); } }));
+  m.querySelectorAll('[data-del]').forEach((b) => (b.onclick = async () => { if (confirm('Supprimer ce compte ?')) { await api('/users/' + b.dataset.del, 'DELETE'); settingsModal(); } }));
 }
 
 function tableModal(it) {

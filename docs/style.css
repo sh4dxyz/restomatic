@@ -175,3 +175,6 @@ main{scrollbar-gutter:stable}
 .tlnow{position:absolute;top:0;bottom:0;width:2px;background:#2f8f46;z-index:2;pointer-events:none}
 .tlfoot{flex:none;padding:6px 4px;font-weight:600;font-size:.9rem}
 .seg{display:flex;gap:6px}.seg .tab.sm{min-height:38px}
+
+.modal h3{margin:14px 0 6px;font-size:.8rem;text-transform:uppercase;letter-spacing:.06em;color:var(--mut)}
+.sect{border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--bg)}
