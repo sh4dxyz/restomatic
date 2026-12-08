@@ -51,10 +51,11 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:6px 8
 .bar input{flex:1;min-width:0}
 input,select,textarea{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);min-height:44px}
 label{display:block;font-size:.85rem;color:var(--mut);margin:10px 0 4px}
-#overlay{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:20;display:flex;align-items:flex-end;justify-content:center}
-#overlay[hidden],#toast[hidden]{display:none}
+#overlay,#overlay2{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+#overlay[hidden],#overlay2[hidden],#toast[hidden]{display:none}
+#overlay2{z-index:25}
 .modal{background:var(--card);width:100%;max-width:520px;max-height:100dvh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 16px calc(env(safe-area-inset-bottom) + 16px)}
-@media (min-width:700px){#overlay{align-items:center}.modal{border-radius:18px}}
+@media (min-width:700px){#overlay,#overlay2{align-items:center}.modal{border-radius:18px}}
 .modal h2{margin:0 0 4px;font-size:1.2rem}
 .stepper{display:flex;align-items:center;gap:10px}
 .stepper b{font-size:1.6rem;min-width:44px;text-align:center}
@@ -240,3 +241,6 @@ main{scrollbar-gutter:stable}
 .pgroup{font-size:.78rem;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);margin:12px 0 4px}
 .perm{display:flex;align-items:center;gap:12px;margin:0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);font-size:1rem;color:var(--ink);margin-bottom:6px;cursor:pointer}
 .perm input{width:22px;height:22px;min-height:0;padding:0;flex:none;accent-color:var(--acc)}
+
+.linkbtn{background:none;border:0;padding:8px 0 0;color:var(--mut);font-size:.82rem;text-decoration:underline;cursor:pointer;min-height:0}
+.acct{padding:10px 12px}

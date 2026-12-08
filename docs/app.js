@@ -552,7 +552,30 @@ function setHL(nums) {
   document.querySelectorAll('#app .plan .it').forEach((el) => el.classList.toggle('hl', S.hl.includes(el.dataset.num)));
   $('#overlay').classList.toggle('hl', S.hl.length > 0 && !$('#overlay').hidden);
 }
-function closeModal() { $('#overlay').hidden = true; $('#overlay').innerHTML = ''; setHL([]); }
+// seconde fenêtre, affichée par-dessus la première (ex. paramètres)
+function modal2(html) {
+  const o = $('#overlay2'); o.hidden = false;
+  o.innerHTML = `<div class="modal">${html}</div>`;
+  o.onclick = (e) => { if (e.target === o) closeModal2(); };
+  return o.firstChild;
+}
+function closeModal2() { const o = $('#overlay2'); o.hidden = true; o.innerHTML = ''; }
+function pwModal() {
+  const m = modal2(`<div class="row" style="flex-wrap:nowrap"><h2 class="grow">Changer de mot de passe</h2><button class="btn sm" id="pX" aria-label="Fermer">${ic('x')}</button></div>
+    <label>Mot de passe actuel</label><input id="pO" type="password" autocomplete="current-password">
+    <label>Nouveau mot de passe (6 caractères minimum)</label><input id="pN" type="password" autocomplete="new-password">
+    <label>Confirmer le nouveau mot de passe</label><input id="pC" type="password" autocomplete="new-password">
+    <div class="err" id="pE"></div>
+    <div class="row" style="margin-top:12px"><button class="btn pri grow" id="pS">Enregistrer</button><button class="btn" id="pA">Annuler</button></div>`);
+  $('#pX').onclick = $('#pA').onclick = closeModal2;
+  $('#pS').onclick = async () => {
+    if ($('#pN').value !== $('#pC').value) return ($('#pE').textContent = 'Les deux mots de passe sont différents');
+    try { await api('/password', 'PUT', { old: $('#pO').value, new: $('#pN').value }); closeModal2(); toast('Mot de passe changé'); }
+    catch (e) { $('#pE').textContent = e.message; }
+  };
+  $('#pO').focus();
+}
+function closeModal() { closeModal2(); $('#overlay').hidden = true; $('#overlay').innerHTML = ''; setHL([]); }
 
 function authModal() { onUnauth(); }
 
@@ -603,11 +626,8 @@ async function settingsModal() {
   let users = [];
   if (isAdmin()) { try { users = (await api('/users')).users; } catch { /* ignoré */ } }
   const role = (r) => `<span class="role ${r === 'admin' ? 'adm' : ''}">${r === 'admin' ? 'Admin' : 'Utilisateur'}</span>`;
-  const account = S.me
-    ? `<div class="sect"><div class="row"><div class="grow"><div class="mut" style="font-size:.78rem">Connecté en tant que</div><b>${esc(S.me.username)}</b> ${role(S.me.role)}</div><button class="btn sm danger" id="pL">Déconnexion</button></div>
-        <label>Changer mon mot de passe</label><input id="pO" type="password" placeholder="Ancien mot de passe" autocomplete="current-password"><input id="pN" type="password" placeholder="Nouveau mot de passe" autocomplete="new-password" style="margin-top:6px">
-        <div class="err" id="pE"></div><div style="margin-top:8px"><button class="btn sm" id="pS">Changer</button></div></div>`
-    : `<div class="sect"><p class="mut" style="margin:0 0 8px">Connectez-vous pour modifier les réservations.</p><div class="row"><button class="btn pri grow" id="sLogin">Se connecter</button><button class="btn grow" id="sReg">Créer un compte</button></div></div>`;
+  const account = `<div class="sect acct"><div class="row" style="flex-wrap:nowrap;gap:8px"><div class="grow" style="min-width:0"><span class="mut" style="font-size:.85rem">Connecté en tant que</span> <b>${esc(S.me.username)}</b> ${role(S.me.role)}</div><button class="btn sm danger" id="pL">Déconnexion</button></div>
+      <button type="button" class="linkbtn" id="pwOpen">Changer de mot de passe</button></div>`;
   const admin = isAdmin() ? `<h3>Restaurant</h3><div class="sect"><label style="margin-top:0">Nom affiché dans l’application</label>
       <div class="row" style="flex-wrap:nowrap"><input id="sN" value="${esc(S.name)}" style="flex:1"><button class="btn" id="sS">Enregistrer</button></div></div>
     <h3>Équipe et accès</h3><div class="sect"><p class="mut" style="margin:0 0 8px;font-size:.85rem">Personne ne peut créer de compte soi-même : c’est vous qui ajoutez chaque personne et qui cochez ce qu’elle a le droit de voir et de faire.</p>
@@ -618,10 +638,8 @@ async function settingsModal() {
     <h3>Compte</h3>${account}<h3>Affichage</h3><div class="sect" style="padding-top:0">${themeHTML()}</div>${admin}`);
   bindTheme(m);
   $('#xC').onclick = closeModal;
-  if ($('#pS')) {
-    $('#pS').onclick = async () => { try { await api('/password', 'PUT', { old: $('#pO').value, new: $('#pN').value }); toast('Mot de passe changé'); closeModal(); } catch (e) { $('#pE').textContent = e.message; } };
-    $('#pL').onclick = async () => { await api('/logout', 'POST'); closeModal(); load(); };
-  }
+  $('#pL').onclick = async () => { await api('/logout', 'POST'); closeModal(); load(); };
+  $('#pwOpen').onclick = pwModal;
   if ($('#sS')) $('#sS').onclick = async () => { await api('/settings', 'PUT', { name: $('#sN').value }); toast('Nom enregistré'); load(); };
   if ($('#uAdd')) $('#uAdd').onclick = createUserModal;
   m.querySelectorAll('[data-rights]').forEach((b) => (b.onclick = () => rightsModal(users.find((x) => x.id == b.dataset.rights))));
