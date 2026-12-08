@@ -441,9 +441,8 @@ function itemHTML(it, bx) {
 
 function cardHTML(r) {
   const st = statusOf(r);
-  return `<div class="card ${st === 'seated' ? 'here' : ''} ${st === 'finished' ? 'fin' : ''}" data-res="${r.id}"><div class="t">${fmtT(r.time)}</div>
-    <div class="grow"><b>${esc(r.name) || '—'}</b> <span class="pill">${r.covers} pers.</span>${r.tables.map((t) => `<span class="pill">T${esc(t)}</span>`).join('')}
-    <div class="mut">${esc(r.phone)}${r.notes ? ' · ' + esc(r.notes) : ''}</div></div>${st === 'seated' ? ic('checkc') : st === 'finished' ? ic('flag') : ''}</div>`;
+  return `<div class="card rc ${st === 'seated' ? 'here' : ''} ${st === 'finished' ? 'fin' : ''}" data-res="${r.id}"><div class="t">${fmtT(r.time)}</div>
+    <div class="rcmid"><div class="rc1"><b class="rcn">${esc(r.name) || '—'}</b><span class="pill">${r.covers}p</span>${r.tables.map((t) => `<span class="pill">T${esc(t)}</span>`).join('')}${r.phone ? `<span class="rcph">${esc(r.phone)}</span>` : ''}</div>${r.notes ? `<div class="rcnote">${esc(r.notes)}</div>` : ''}</div>${st === 'seated' ? ic('checkc', 18) : st === 'finished' ? ic('flag', 18) : ''}</div>`;
 }
 
 // ---------- Vue Liste ----------

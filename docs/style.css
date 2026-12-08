@@ -270,3 +270,16 @@ input,select,textarea{font-size:16px}
 .qmini input{min-height:34px;height:34px;padding:2px 10px;border-radius:17px;font-size:16px}
 .qmini .btn.sm{min-height:34px;width:34px;padding:0;border-radius:50%;flex:none}
 .tlfoot.row{align-items:center}
+
+/* cartes de réservation compactes (une seule ligne) */
+.list{gap:5px}
+.card.rc{padding:5px 10px;gap:8px;border-radius:10px;min-height:0}
+.card.rc .t{min-width:46px;font-size:1rem}
+.rcmid{flex:1;min-width:0}
+.rc1{display:flex;align-items:center;gap:6px;min-width:0}
+.rcn{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.98rem}
+.card.rc .pill{flex:none;margin:0;padding:0 7px;font-size:.76rem;line-height:1.55}
+.rcph{margin-left:auto;flex:none;font-size:.8rem;color:var(--mut);white-space:nowrap}
+.rcnote{font-size:.76rem;color:var(--mut);line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card.rc>.ic{width:18px;height:18px}
+.modal .card.rc{margin-bottom:5px}
