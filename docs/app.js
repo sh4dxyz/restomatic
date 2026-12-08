@@ -26,9 +26,7 @@ async function api(path, method = 'GET', body) {
   return j;
 }
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), 2500); }
-const mqTall = window.matchMedia('(max-width:700px) and (orientation:portrait)');
-const tall = () => mqTall.matches;
-mqTall.addEventListener?.('change', () => { if (S.layout) render(); });
+const tall = () => false; // plan toujours dans son sens normal, réduit pour tenir dans l'écran
 const isAdmin = () => S.me?.role === 'admin';
 
 async function load(quiet) {
