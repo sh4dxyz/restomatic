@@ -93,8 +93,8 @@ function render() {
     <div class="tabs">${['midi', 'soir'].map((s) => `<button class="tab ${S.svc === s ? 'on' : ''}" data-svc="${s}">${s === 'midi' ? `${ic("sun")} Midi` : `${ic("moon")} Soir`}</button>`).join('')}</div>
     ${!open ? `<div class="closed">${d.getDay() === 0 ? 'Fermé le dimanche' : 'Pas de service le samedi midi'}</div>` : ''}
     <div class="tabs">${lay.rooms.map((r, i) => `<button class="tab ${S.room === i ? 'on' : ''}" data-room="${i}">${esc(r.name)}</button>`).join('')}</div>
-    <div class="plan-wrap">${S.edit ? editorHTML(room) : ''}<div class="plan-scroll"><div class="plan ${S.edit ? 'edit' : ''}" id="plan" style="--ar:${lay.cols / lay.rows};aspect-ratio:${tall() ? lay.rows : lay.cols}/${tall() ? lay.cols : lay.rows};--u:${100 / (tall() ? lay.rows : lay.cols)};background-size:${100 / (tall() ? lay.rows : lay.cols)}% ${100 / (tall() ? lay.cols : lay.rows)}%">${room.items.map(itemHTML).join('')}</div></div>
-</div>
+    <div class="plan-wrap"><div class="plan-scroll"><div class="plan ${S.edit ? 'edit' : ''}" id="plan" style="--ar:${lay.cols / lay.rows};aspect-ratio:${tall() ? lay.rows : lay.cols}/${tall() ? lay.cols : lay.rows};--u:${100 / (tall() ? lay.rows : lay.cols)};background-size:${100 / (tall() ? lay.rows : lay.cols)}% ${100 / (tall() ? lay.cols : lay.rows)}%">${room.items.map(itemHTML).join('')}</div></div>
+      ${S.edit ? editorHTML(room) : ''}</div>
     ${open && !S.edit ? `<div class="row" style="margin:8px 2px 0;flex:none"><b class="grow">${list.length} réservation${list.length > 1 ? 's' : ''} · ${covers} couvert${covers > 1 ? 's' : ''}</b>
       <button class="btn sm" id="bPrint">Imprimer</button></div>
       <div class="list listbox">${list.map(cardHTML).join('') || '<div class="mut">Aucune réservation pour ce service.</div>'}</div>` : ''}

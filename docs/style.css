@@ -89,7 +89,7 @@ label{display:block;font-size:.85rem;color:var(--mut);margin:10px 0 4px}
 .card>.ic{color:#2f8f46;width:22px;height:22px}
 .modal.compact .btn.sm .ic{width:20px;height:20px}
 
-.edpanel{display:grid;gap:6px;margin-bottom:6px}
+.edpanel{display:grid;gap:6px;margin-top:8px}
 .edrow{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .edrow .grow{flex:1}
 .edpanel .btn.sm{min-height:38px;padding:5px 10px;white-space:nowrap}
