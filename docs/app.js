@@ -745,10 +745,22 @@ async function settingsModal() {
 
 function tableModal(it) {
   const rs = tableRes(it.number);
-  const m = modal(`<h2>Table ${esc(it.number)}</h2><p class="mut">${it.seats ? it.seats + ' places · ' : ''}${S.svc === 'midi' ? 'Midi' : 'Soir'}</p>
-    ${rs.map(cardHTML).join('') || '<div class="mut">Libre pour ce service.</div>'}
-    <div class="row" style="margin-top:14px">${can('create') ? `<button class="btn pri grow" id="tNew">${ic("plus")} Réserver cette table</button>` : ''}<button class="btn ${can('create') ? '' : 'grow'}" id="tX">Fermer</button></div>`);
+  // actions adaptées à l'état de chaque réservation de la table
+  const acts = (r) => {
+    const st = statusOf(r), b = [];
+    if (can('status')) b.push(st === 'booked' ? `<button class="btn pri grow" data-st="${r.id}:seated">${ic('armchair', 18)} Installer</button>` : `<button class="btn pri grow" data-st="${r.id}:finished">${ic('flag', 18)} Terminer</button>`);
+    if (can('edit')) b.push(`<button class="btn grow" data-edit="${r.id}">${ic('pencil', 16)} Modifier</button>`);
+    return b.length ? `<div class="row" style="flex-wrap:nowrap;margin:6px 0 12px;gap:8px">${b.join('')}</div>` : '';
+  };
+  const label = (r) => (statusOf(r) === 'seated' ? 'Clients installés' : 'Réservée');
+  const m = modal(`<div class="row" style="flex-wrap:nowrap"><h2 class="grow">Table ${esc(it.number)}</h2><button class="btn sm" id="tX" aria-label="Fermer">${ic('x')}</button></div>
+    <p class="mut" style="margin:0 0 8px">${it.seats ? it.seats + ' places · ' : ''}${S.svc === 'midi' ? 'Midi' : 'Soir'}${rs.length ? '' : ' · Libre'}</p>
+    ${rs.map((r) => `<div class="mut" style="font-size:.78rem;margin:6px 2px 2px">${label(r)}</div>${cardHTML(r)}${acts(r)}`).join('')}
+    ${can('create') ? `<div class="row" style="margin-top:8px"><button class="btn ${rs.length ? '' : 'pri'} grow" id="tNew">${ic('plus')} ${rs.length ? 'Autre réservation sur cette table' : 'Réserver cette table'}</button></div>` : ''}
+    ${rs.length || can('create') ? '' : '<div class="mut">Table libre pour ce service.</div>'}`);
   m.querySelectorAll('[data-res]').forEach((b) => (b.onclick = (e) => { if (e.target.closest && e.target.closest('a.phone')) return; if (can('edit')) resModal(S.res.find((r) => r.id == b.dataset.res)); }));
+  m.querySelectorAll('[data-edit]').forEach((b) => (b.onclick = () => resModal(S.res.find((r) => r.id == b.dataset.edit))));
+  m.querySelectorAll('[data-st]').forEach((b) => (b.onclick = () => { const [id, st] = b.dataset.st.split(':'); closeModal(); setStatus(+id, st); }));
   setHL([it.number]);
   $('#tX').onclick = closeModal;
   if ($('#tNew')) $('#tNew').onclick = () => resModal({ tables: [it.number] });
