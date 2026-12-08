@@ -395,11 +395,11 @@ function chairsHTML(it) {
   return out.join('');
 }
 
-// Cadrage : en affichage normal, chaque salle est recadrée sur ce qui y est placé pour que tout soit le plus grand possible.
+// Cadrage : en affichage normal, le plan est recadré sur ce qui est placé dans l'ensemble des salles : même cadre, même échelle, même taille pour toutes.
 // En mode éditeur, on garde toute la grille pour pouvoir placer n'importe où.
 function planBox(lay, edit, room) {
   const full = { x0: 0, y0: 0, w: lay.cols, h: lay.rows };
-  const its = (room || lay.rooms[0]).items;
+  const its = lay.rooms.flatMap((r) => r.items); // toutes les salles : même cadre et même échelle partout
   if (edit || !its.length) return full;
   const pad = 0.8; // chaises, tabourets agrandis
   let x0 = Math.min(...its.map((i) => i.x)) - pad, x1 = Math.max(...its.map((i) => i.x + i.w)) + pad;
