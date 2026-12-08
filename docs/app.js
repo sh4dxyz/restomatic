@@ -519,15 +519,17 @@ function authModal(mode = 'login') {
 async function settingsModal() {
   let users = [];
   if (isAdmin()) { try { users = (await api('/users')).users; } catch { /* ignoré */ } }
+  const role = (r) => `<span class="role ${r === 'admin' ? 'adm' : ''}">${r === 'admin' ? 'Admin' : 'Utilisateur'}</span>`;
   const account = S.me
-    ? `<div class="sect"><div class="row"><div class="grow"><b>${esc(S.me.username)}</b> <span class="mut">${isAdmin() ? 'Administrateur' : 'Utilisateur'}</span></div><button class="btn sm danger" id="pL">Déconnexion</button></div>
+    ? `<div class="sect"><div class="row"><div class="grow"><div class="mut" style="font-size:.78rem">Connecté en tant que</div><b>${esc(S.me.username)}</b> ${role(S.me.role)}</div><button class="btn sm danger" id="pL">Déconnexion</button></div>
         <label>Changer mon mot de passe</label><input id="pO" type="password" placeholder="Ancien mot de passe" autocomplete="current-password"><input id="pN" type="password" placeholder="Nouveau mot de passe" autocomplete="new-password" style="margin-top:6px">
         <div class="err" id="pE"></div><div style="margin-top:8px"><button class="btn sm" id="pS">Changer</button></div></div>`
     : `<div class="sect"><p class="mut" style="margin:0 0 8px">Connectez-vous pour modifier les réservations.</p><div class="row"><button class="btn pri grow" id="sLogin">Se connecter</button><button class="btn grow" id="sReg">Créer un compte</button></div></div>`;
-  const admin = isAdmin() ? `<h3>Administration</h3><div class="sect"><label style="margin-top:0">Nom du restaurant</label>
-      <div class="row" style="flex-wrap:nowrap"><input id="sN" value="${esc(S.name)}" style="flex:1"><button class="btn" id="sS">OK</button></div>
-      <label>Comptes</label>${users.map((u) => `<div class="card" style="margin-bottom:6px"><div class="grow"><b>${esc(u.username)}</b> <span class="mut">${u.role === 'admin' ? 'admin' : 'utilisateur'}</span></div>
-        ${u.username === S.me.username ? '' : `<button class="btn sm" data-role="${u.id}:${u.role === 'admin' ? 'user' : 'admin'}">${u.role === 'admin' ? 'Retirer admin' : 'Rendre admin'}</button><button class="btn sm" data-pw="${u.id}">Mot de passe</button><button class="btn sm danger" data-del="${u.id}" aria-label="Supprimer">${ic("x")}</button>`}</div>`).join('')}</div>` : '';
+  const admin = isAdmin() ? `<h3>Restaurant</h3><div class="sect"><label style="margin-top:0">Nom affiché dans l’application</label>
+      <div class="row" style="flex-wrap:nowrap"><input id="sN" value="${esc(S.name)}" style="flex:1"><button class="btn" id="sS">Enregistrer</button></div></div>
+    <h3>Équipe et accès</h3><div class="sect"><p class="mut" style="margin:0 0 8px;font-size:.85rem">Un collègue crée son compte depuis ce menu (« Créer un compte »), puis il apparaît ici. Vous pouvez alors le passer admin, changer son mot de passe ou supprimer son accès.</p>
+      ${users.map((u) => `<div class="urow"><div class="uhead"><span class="uav">${esc((u.username[0] || '?').toUpperCase())}</span><b class="grow">${esc(u.username)}${u.username === S.me.username ? ' <span class="mut" style="font-weight:400">(vous)</span>' : ''}</b>${role(u.role)}</div>
+        ${u.username === S.me.username ? '' : `<div class="uact"><button class="btn sm" data-role="${u.id}:${u.role === 'admin' ? 'user' : 'admin'}">${u.role === 'admin' ? 'Retirer admin' : 'Rendre admin'}</button><button class="btn sm" data-pw="${u.id}">Mot de passe</button><button class="btn sm danger" data-del="${u.id}" aria-label="Supprimer le compte">${ic("trash", 16)}</button></div>`}</div>`).join('')}</div>` : '';
   const m = modal(`<div class="row"><h2 class="grow">Paramètres</h2><button class="btn sm" id="xC" aria-label="Fermer">${ic('x')}</button></div>
     <h3>Compte</h3>${account}<h3>Affichage</h3><div class="sect" style="padding-top:0">${themeHTML()}</div>${admin}`);
   bindTheme(m);
